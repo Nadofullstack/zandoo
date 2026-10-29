@@ -1,5 +1,18 @@
-import Produit from '../../models/Produit.js';
+import mongoose from 'mongoose';
+import Produit, { FILTRE_PRODUIT_PUBLIC } from '../../models/Produit.js';
 import Categorie from '../../models/Categorie.js';
+
+/**
+ * Résout le paramètre « categorie » du catalogue : identifiant OU slug
+ * (les liens /catalogue/categorie/:slug transmettent un slug).
+ * Retourne null si la catégorie n'existe pas.
+ */
+const resoudreCategorie = async (valeur) => {
+  const brut = String(valeur).trim();
+  if (mongoose.isValidObjectId(brut)) return brut;
+  const cat = await Categorie.findOne({ slug: brut.toLowerCase(), active: true }).select('_id').lean();
+  return cat ? String(cat._id) : null;
+};
 
 /** Projection publique — on n'expose pas les champs internes admin */
 const PROJECTION_PUBLIQUE = {
@@ -26,14 +39,21 @@ export const getProduits = async (req, res) => {
     } = req.query;
 
     /* Les produits en stock et à stock faible sont visibles */
-    const filtre = { statut: { $in: ['en_stock', 'faible'] } };
+    const filtre = { ...FILTRE_PRODUIT_PUBLIC };
 
     if (categorie) {
+      const idCategorie = await resoudreCategorie(categorie);
+      if (!idCategorie) {
+        return res.status(200).json({
+          success: true,
+          data: { produits: [], pagination: { total: 0, page: 1, limite: Number(limite), totalPages: 0 } },
+        });
+      }
       /* Cherche aussi les produits des sous-catégories */
-      const sousIds = await Categorie.find({ parent: categorie })
+      const sousIds = await Categorie.find({ parent: idCategorie })
         .select('_id')
         .lean();
-      const ids = [categorie, ...sousIds.map((c) => String(c._id))];
+      const ids = [idCategorie, ...sousIds.map((c) => String(c._id))];
       filtre.categorie = { $in: ids };
     }
 
@@ -93,7 +113,7 @@ export const getProduits = async (req, res) => {
 export const getProduitParSlug = async (req, res) => {
   try {
     const produit = await Produit.findOne(
-      { slug: req.params.slug, statut: { $in: ['en_stock', 'faible'] } },
+      { slug: req.params.slug, ...FILTRE_PRODUIT_PUBLIC },
       PROJECTION_PUBLIQUE
     )
       .populate('categorie', 'nom slug attributs')
@@ -106,7 +126,7 @@ export const getProduitParSlug = async (req, res) => {
 
     /* Produits similaires (même catégorie, jusqu'à 4) */
     const similaires = await Produit.find(
-      { statut: { $in: ['en_stock', 'faible'] }, enStock: true, categorie: produit.categorie._id, _id: { $ne: produit._id } },
+      { ...FILTRE_PRODUIT_PUBLIC, enStock: true, categorie: produit.categorie._id, _id: { $ne: produit._id } },
       PROJECTION_PUBLIQUE
     )
       .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur noteMoyenne nombreAvis')
@@ -127,26 +147,97 @@ export const getProduitParSlug = async (req, res) => {
 
 /* ─────────────────────────────────────────────────────────────────────────────
    GET /api/acheteur/categories
-   Liste des catégories actives avec arborescence pour la navigation.
+   Arborescence des catégories actives pour la navigation, enrichie pour la
+   vitrine :
+     - image          : visuel admin, sinon photo d'un produit récent de la catégorie
+     - nombreProduits : produits visibles (sous-catégories incluses pour une racine)
+     - pourVous       : sous-catégories les plus fournies (sélection d'accueil)
+   Résultat mis en cache 60 s : la route est publique et appelée à chaque visite.
 ───────────────────────────────────────────────────────────────────────────── */
-export const getCategories = async (_req, res) => {
-  try {
-    const toutes = await Categorie.find({ active: true })
+const DUREE_CACHE_CATEGORIES_MS = 60 * 1000;
+const NB_POUR_VOUS = 18;
+let cacheCategories = { expire: 0, donnees: null };
+
+const construireVitrineCategories = async () => {
+  const [toutes, statsProduits] = await Promise.all([
+    Categorie.find({ active: true })
       .select('nom slug icone image parent ordre')
       .sort({ ordre: 1, nom: 1 })
-      .lean();
+      .lean(),
 
-    const racines = toutes.filter((c) => !c.parent);
-    const sousCategories = toutes.filter((c) => c.parent);
+    /* Par catégorie : nombre de produits visibles + photo du plus récent qui en a une */
+    Produit.aggregate([
+      { $match: FILTRE_PRODUIT_PUBLIC },
+      {
+        $addFields: {
+          aPhoto: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$photoCouverture', ''] } }, 0] }, 1, 0] },
+        },
+      },
+      { $sort: { aPhoto: -1, createdAt: -1 } },
+      {
+        $group: {
+          _id: '$categorie',
+          nombre: { $sum: 1 },
+          photo: { $first: { $cond: [{ $eq: ['$aPhoto', 1] }, '$photoCouverture', null] } },
+        },
+      },
+    ]),
+  ]);
 
-    const arbre = racines.map((racine) => ({
-      ...racine,
-      sousCategories: sousCategories.filter(
-        (sc) => String(sc.parent) === String(racine._id)
-      ),
-    }));
+  const stats = new Map(statsProduits.map((s) => [String(s._id), s]));
+  const enrichir = (c) => {
+    const st = stats.get(String(c._id));
+    return {
+      _id: c._id,
+      nom: c.nom,
+      slug: c.slug,
+      icone: c.icone ?? null,
+      image: c.image || st?.photo || null,
+      nombreProduits: st?.nombre ?? 0,
+    };
+  };
 
-    return res.status(200).json({ success: true, data: { categories: arbre } });
+  const sous = toutes.filter((c) => c.parent).map((c) => ({ ...enrichir(c), parent: String(c.parent) }));
+
+  const arbre = toutes
+    .filter((c) => !c.parent)
+    .map((racine) => {
+      const base = enrichir(racine);
+      const enfants = sous
+        .filter((sc) => sc.parent === String(racine._id))
+        .map(({ parent: _p, ...sc }) => sc);
+      /* Visuel de repli : celui de la sous-catégorie la plus fournie */
+      const meilleurEnfant = [...enfants].sort((a, b) => b.nombreProduits - a.nombreProduits).find((e) => e.image);
+      return {
+        ...base,
+        image: base.image || meilleurEnfant?.image || null,
+        nombreProduits: base.nombreProduits + enfants.reduce((t, e) => t + e.nombreProduits, 0),
+        sousCategories: enfants,
+      };
+    });
+
+  /* « Pour vous » : sous-catégories (ou racines sans enfant) qui ont des produits, les plus fournies d'abord */
+  const feuilles = [
+    ...sous.map(({ parent: _p, ...sc }) => sc),
+    ...arbre.filter((r) => r.sousCategories.length === 0).map(({ sousCategories: _s, ...r }) => r),
+  ];
+  const pourVous = feuilles
+    .filter((c) => c.nombreProduits > 0)
+    .sort((a, b) => b.nombreProduits - a.nombreProduits)
+    .slice(0, NB_POUR_VOUS);
+
+  return { categories: arbre, pourVous };
+};
+
+export const getCategories = async (_req, res) => {
+  try {
+    if (!cacheCategories.donnees || Date.now() > cacheCategories.expire) {
+      cacheCategories = {
+        donnees: await construireVitrineCategories(),
+        expire: Date.now() + DUREE_CACHE_CATEGORIES_MS,
+      };
+    }
+    return res.status(200).json({ success: true, data: cacheCategories.donnees });
   } catch (erreur) {
     console.error('Erreur getCategories (acheteur):', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
@@ -206,7 +297,7 @@ export const getProduitsParCategorie = async (req, res) => {
 
     const { tri = 'recent', prixMin, prixMax, page = 1, limite = 20 } = req.query;
 
-    const filtre = { statut: { $in: ['en_stock', 'faible'] }, categorie: { $in: ids } };
+    const filtre = { ...FILTRE_PRODUIT_PUBLIC, categorie: { $in: ids } };
     if (prixMin || prixMax) {
       filtre.prix = {};
       if (prixMin) filtre.prix.$gte = Number(prixMin);
@@ -258,7 +349,7 @@ export const rechercherProduits = async (req, res) => {
       return res.status(422).json({ success: false, message: 'Terme de recherche requis.' });
     }
 
-    const filtre = { statut: { $in: ['en_stock', 'faible'] }, $text: { $search: q.trim() } };
+    const filtre = { ...FILTRE_PRODUIT_PUBLIC, $text: { $search: q.trim() } };
     const saut = (Number(page) - 1) * Number(limite);
 
     const [produits, total] = await Promise.all([

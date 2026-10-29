@@ -19,7 +19,7 @@ export default function ListeReclamationsAdmin() {
 
       {/* En-tête */}
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary">Gestion des réclamations</h1>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Gestion des réclamations</h1>
         <p className="text-sm text-[#74777d] mt-1">
           Recevez, suivez et résolvez les réclamations des acheteurs et vendeurs.
         </p>
@@ -33,7 +33,7 @@ export default function ListeReclamationsAdmin() {
         <CarteStatistique titre="Urgents"     valeur={statistiques?.urgents  ?? 0} icone={AlertTriangle} couleur="danger"  />
       </div>
 
-      <div className="grid grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-6">
         <CarteStatistique titre="En attente"  valeur={statistiques?.enAttente ?? 0} icone={Clock}         couleur="warning" />
         <CarteStatistique titre="Résolus"     valeur={statistiques?.resolus   ?? 0} icone={CheckCircle2}  couleur="success" />
         <CarteStatistique titre="Fermés"      valeur={statistiques?.fermes    ?? 0} icone={XCircle}       couleur="primary" />

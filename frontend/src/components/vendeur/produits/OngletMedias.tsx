@@ -161,7 +161,7 @@ export default function OngletMedias({
 
               {/* Grille photos */}
               {variante.photos.length > 0 && (
-                <div className="grid grid-cols-4 gap-2 mb-3">
+                <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 mb-3">
                   {variante.photos.map((photo, ip) => (
                     <div key={ip}
                       className="relative group aspect-square rounded-lg overflow-hidden border border-gray-200 bg-white">

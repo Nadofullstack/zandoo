@@ -1,24 +1,9 @@
-import jwt    from 'jsonwebtoken';
 import User    from '../../models/User.js';
 import Livreur from '../../models/Livreur.js';
-import env from '../../config/env.js';
+import { poserSession } from '../../services/jetonService.js';
 
 const REGEX_MDP_FORT = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
 
-function setCookieToken(res, token) {
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure:   env.server.nodeEnv === 'production',
-    sameSite: 'strict',
-    maxAge:   7 * 24 * 60 * 60 * 1000,
-  });
-}
-
-function genererToken(userId) {
-  return jwt.sign({ id: userId }, env.jwt.secret, {
-    expiresIn: env.jwt.expiresIn,
-  });
-}
 
 /* ─────────────────────────────────────────────────────────────────────────────
    GET /api/livreur/activation/:token/verifier
@@ -122,7 +107,7 @@ export const changerMotDePasseInitial = async (req, res) => {
 
     /* Connexion automatique après le changement */
     /* Le jeton vit uniquement dans le cookie httpOnly (jamais dans le corps de réponse) */
-    setCookieToken(res, genererToken(utilisateur._id));
+    poserSession(res, utilisateur);
 
     return res.status(200).json({
       success: true,

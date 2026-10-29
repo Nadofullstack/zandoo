@@ -21,7 +21,7 @@ export default function ListeCommandesAdmin() {
 
       {/* En-tête */}
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary">Gestion des commandes</h1>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Gestion des commandes</h1>
         <p className="text-sm text-[#74777d] mt-1">
           Suivez et gérez toutes les commandes passées sur la plateforme.
         </p>

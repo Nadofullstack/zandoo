@@ -25,7 +25,7 @@ export default function ModalDetailsCommande({ commande, onFermer }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col">
+      <div className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col">
 
         {/* ── En-tête ── */}
         <div className="flex items-center justify-between p-5 border-b border-gray-100 shrink-0">

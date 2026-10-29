@@ -164,9 +164,9 @@ export default function LoginForm() {
               Mot de passe
             </label>
             {/* Lien mot de passe oublié */}
-            <a href="#" className="text-xs font-semibold text-accent hover:underline transition-colors">
+            <Link to="/mot-de-passe-oublie" className="text-xs font-semibold text-accent hover:underline transition-colors">
               Mot de passe oublié ?
-            </a>
+            </Link>
           </div>
 
           <div className="relative">

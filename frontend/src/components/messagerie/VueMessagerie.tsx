@@ -25,7 +25,7 @@ interface Props {
  * Messagerie complète en deux panneaux (liste + fil), partagée entre l'espace
  * acheteur et l'espace vendeur. Sur mobile, un seul panneau à la fois.
  */
-export default function VueMessagerie({ role, basePath, conversationId, hauteur = 'h-[calc(100vh-10rem)]' }: Props) {
+export default function VueMessagerie({ role, basePath, conversationId, hauteur = 'h-[calc(100dvh-10rem)]' }: Props) {
   const liste = useConversations(role);
   const fil = useFilConversation(conversationId);
   const { connecte } = useTempsReel();

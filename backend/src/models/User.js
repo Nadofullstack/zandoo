@@ -92,6 +92,19 @@ const userSchema = new mongoose.Schema(
       validate: [(v) => v.length <= MAX_ADRESSES, `Maximum ${MAX_ADRESSES} adresses.`],
     },
 
+    /* ── Sécurité du compte ───────────────────────────────────────
+       versionSession est inscrite dans chaque JWT : l'incrémenter invalide
+       immédiatement toutes les sessions ouvertes (changement de mot de passe,
+       « se déconnecter de partout »). Les jetons e-mail sont stockés hachés. */
+    versionSession:       { type: Number, default: 0 },
+    motDePasseModifieAt:  { type: Date, default: null },
+
+    reinitialisationHash: { type: String, default: undefined, select: false },
+    reinitialisationExp:  { type: Date,   default: undefined, select: false },
+
+    verificationEmailHash: { type: String, default: undefined, select: false },
+    verificationEmailExp:  { type: Date,   default: undefined, select: false },
+
     /* ── Champs pour le flux d'activation livreur ───────────────── */
 
     /** Indique que le livreur doit changer son mot de passe à la prochaine connexion */

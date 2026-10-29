@@ -62,7 +62,48 @@ export default function TableauVendeurs({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      {/* Mobile : cartes */}
+      <ul className="md:hidden space-y-3" aria-label="Liste des vendeurs">
+        {vendeurs.map((vendeur) => {
+          const enCours = chargementStatut === vendeur._id;
+          return (
+            <li key={vendeur._id} className="rounded-xl border border-gray-200 bg-white p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-primary text-sm truncate">{vendeur.nomEntreprise}</p>
+                  <p className="text-xs text-[#74777d] truncate">{vendeur.utilisateur?.fullName ?? '—'}</p>
+                </div>
+                <BadgeStatut statut={vendeur.statut} />
+              </div>
+              <p className="text-xs text-primary truncate mt-2">{vendeur.emailContact || vendeur.utilisateur?.email || '—'}</p>
+              <p className="text-xs text-[#74777d]">{vendeur.telephoneContact || vendeur.utilisateur?.phone || '—'}</p>
+              <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-gray-100">
+                <span className="text-xs text-[#74777d]">
+                  Inscrit le {new Date(vendeur.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                </span>
+                <div className="flex items-center shrink-0">
+                  {enCours ? <Loader2 size={18} className="animate-spin text-accent" /> : (
+                    <>
+                      {vendeur.statut !== 'approuve' && (
+                        <button onClick={() => ouvrirModal('approuver', vendeur)} aria-label={`Approuver ${vendeur.nomEntreprise}`}
+                          className="p-2 rounded-lg text-green-600 hover:bg-green-50"><CheckCircle size={18} /></button>
+                      )}
+                      {vendeur.statut !== 'suspendu' && (
+                        <button onClick={() => ouvrirModal('suspendre', vendeur)} aria-label={`Suspendre ${vendeur.nomEntreprise}`}
+                          className="p-2 rounded-lg text-red-500 hover:bg-red-50"><Ban size={18} /></button>
+                      )}
+                      <Link to={`/admin/vendeurs/${vendeur._id}`} aria-label={`Voir le profil de ${vendeur.nomEntreprise}`}
+                        className="p-2 rounded-lg text-primary hover:bg-primary/10"><Eye size={18} /></Link>
+                    </>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-gray-200">
         <table className="w-full text-sm" aria-label="Liste des vendeurs">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>

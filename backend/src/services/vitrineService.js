@@ -1,4 +1,4 @@
-import Produit from '../models/Produit.js';
+import Produit, { FILTRE_PRODUIT_PUBLIC } from '../models/Produit.js';
 import Publicite from '../models/Publicite.js';
 
 /**
@@ -23,7 +23,8 @@ function versPublicitePublique(pub) {
     || null;
 
   const lien = pub.lienCible
-    || (produit?.slug ? `/produit/${produit.slug}` : '')
+    || (pub.type === 'mise_en_avant_produit' && produit?.slug ? `/produit/${produit.slug}` : '')
+    || (pub.type === 'mise_en_avant_vendeur' && vendeur?.slug ? `/boutique/${vendeur.slug}` : '')
     || '/catalogue';
 
   return {
@@ -58,7 +59,7 @@ export async function getPublicitesAccueil() {
   })
     .select('type emplacement imageUrl lienCible texteAlt accroche description libelleBouton produit vendeur ordre')
     .populate('produit', 'nom slug photoCouverture prix prixPromotionnel statut')
-    .populate('vendeur', 'nomEntreprise logo banniere statut')
+    .populate('vendeur', 'nomEntreprise slug logo banniere statut')
     .sort({ ordre: 1, createdAt: -1 })
     .limit(20)
     .lean();
@@ -84,7 +85,7 @@ export async function getMeilleuresPromotions(limite = 12) {
 
 /** Filtre des produits disponibles en promotion (prix promo strictement inférieur au prix) */
 const FILTRE_PROMOTION = {
-  statut:           { $in: ['en_stock', 'faible'] },
+  ...FILTRE_PRODUIT_PUBLIC,
   prixPromotionnel: { $gt: 0 },
   $expr:            { $lt: ['$prixPromotionnel', '$prix'] },
 };

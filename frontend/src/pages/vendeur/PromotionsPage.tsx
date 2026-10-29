@@ -33,7 +33,7 @@ export default function PromotionsPage() {
   return (
     <DispositionVendeur>
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary flex items-center gap-2">
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary flex items-center gap-2">
           <Tag size={22} className="text-accent" aria-hidden />
           Promotions
         </h1>
@@ -54,7 +54,52 @@ export default function PromotionsPage() {
           <p className="text-xs mt-1">Les promotions se créent depuis la liste de vos produits.</p>
         </div>
       ) : (
-        <div className="bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
+        <>
+        {/* Mobile : cartes */}
+        <ul className="md:hidden space-y-3" aria-label="Liste des promotions">
+          {produits.map((p) => {
+            const reduction = p.prixPromotionnel
+              ? Math.round(((p.prix - p.prixPromotionnel) / p.prix) * 100)
+              : null;
+            const enCours = chargementAction === p._id;
+            return (
+              <li key={p._id} className="bg-white border border-gray-200 rounded-xl p-3.5 shadow-sm">
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-semibold text-primary text-sm line-clamp-2">{p.nom}</p>
+                  {reduction !== null && (
+                    <span className="shrink-0 flex items-center gap-1 text-green-600 font-semibold text-xs bg-green-50 px-2 py-0.5 rounded-full">
+                      <Percent size={11} /> -{reduction}%
+                    </span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-sm">
+                  <span className="font-bold text-accent">
+                    {p.prixPromotionnel ? `${p.prixPromotionnel.toLocaleString('fr-FR')} FCFA` : '—'}
+                  </span>
+                  <span className="ml-2 text-xs text-[#74777d] line-through">{p.prix.toLocaleString('fr-FR')} FCFA</span>
+                </p>
+                <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-gray-100">
+                  {enCours ? <Loader2 size={16} className="animate-spin text-accent" /> : (
+                    <>
+                      <button onClick={() => ouvrir(p)}
+                        className="cursor-pointer px-4 py-2 text-xs font-semibold rounded-lg bg-accent/10 text-accent hover:bg-accent/20 transition-colors">
+                        Modifier
+                      </button>
+                      {p.prixPromotionnel && (
+                        <button onClick={() => supprimer(p._id)}
+                          className="cursor-pointer px-4 py-2 text-xs font-semibold rounded-lg bg-red-50 text-red-600 hover:bg-red-100 transition-colors">
+                          Supprimer
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+
+        <div className="hidden md:block bg-white border border-gray-200 rounded-2xl overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
             <table className="w-full text-sm" aria-label="Liste des promotions">
               <thead className="bg-gray-50 border-b border-gray-200">
@@ -117,6 +162,7 @@ export default function PromotionsPage() {
             </table>
           </div>
         </div>
+        </>
       )}
 
       {/* Modal modifier promotion */}

@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import type { Produit, StatutProduit, StatistiquesProduits, Pagination } from '../../types/admin';
+import type { Produit, StatutProduit, StatistiquesProduits, Pagination, StatutModeration } from '../../types/admin';
 import {
   getProduits,
   getStatistiquesProduits,
   supprimerProduit,
+  modererProduit,
 } from '../../services/admin/adminProduitService';
 
 interface EtatFiltre {
@@ -11,11 +12,12 @@ interface EtatFiltre {
   categorie: string;
   vendeur: string;
   recherche: string;
+  moderation: StatutModeration | '';
   page: number;
 }
 
 const FILTRE_INITIAL: EtatFiltre = {
-  statut: '', categorie: '', vendeur: '', recherche: '', page: 1,
+  statut: '', categorie: '', vendeur: '', recherche: '', moderation: '', page: 1,
 };
 
 interface EtatHook {
@@ -28,6 +30,8 @@ interface EtatHook {
   filtre: EtatFiltre;
   setFiltre: (f: Partial<EtatFiltre>) => void;
   supprimerProduit: (id: string) => Promise<void>;
+  /** Suspend ou réactive ; lève une erreur pour affichage dans la modale */
+  modererProduit: (id: string, statut: StatutModeration, motif: string) => Promise<void>;
   recharger: () => void;
 }
 
@@ -59,6 +63,7 @@ export function useGestionProduits(): EtatHook {
             categorie: filtre.categorie || undefined,
             vendeur:   filtre.vendeur   || undefined,
             recherche: filtre.recherche || undefined,
+            moderation: filtre.moderation || undefined,
             page:      filtre.page,
           }),
           getStatistiquesProduits(),
@@ -75,7 +80,7 @@ export function useGestionProduits(): EtatHook {
     };
     charger();
     return () => { annule = true; };
-  }, [filtre.statut, filtre.categorie, filtre.vendeur, filtre.recherche, filtre.page, compteur]);
+  }, [filtre.statut, filtre.categorie, filtre.vendeur, filtre.recherche, filtre.moderation, filtre.page, compteur]);
 
   const supprimerProduitAction = useCallback(async (id: string) => {
     setChargementAction(id);
@@ -88,10 +93,20 @@ export function useGestionProduits(): EtatHook {
     } finally { setChargementAction(null); }
   }, [recharger]);
 
+  const modererProduitAction = useCallback(async (id: string, statut: StatutModeration, motif: string) => {
+    setChargementAction(id);
+    try {
+      const rep = await modererProduit(id, statut, motif);
+      setProduits((prev) => prev.map((p) => (p._id === id ? { ...p, moderation: rep.data.produit.moderation } : p)));
+      recharger();
+    } finally { setChargementAction(null); }
+  }, [recharger]);
+
   return {
     produits, pagination, statistiques, chargement, chargementAction, erreur,
     filtre, setFiltre,
     supprimerProduit: supprimerProduitAction,
+    modererProduit: modererProduitAction,
     recharger,
   };
 }

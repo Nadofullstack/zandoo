@@ -1,6 +1,5 @@
-import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
-import env from '../config/env.js';
+import { verifierJetonSession, sessionAJour } from '../services/jetonService.js';
 
 /**
  * Middleware protect — vérifie le JWT dans le cookie httpOnly.
@@ -17,10 +16,11 @@ export const protect = async (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(token, env.jwt.secret);
+    const decoded = verifierJetonSession(token);
     const user = await User.findById(decoded.id).select('-password');
 
-    if (!user) {
+    /* Session révoquée (mot de passe changé, « se déconnecter de partout ») */
+    if (!user || !sessionAJour(decoded, user)) {
       return res.status(401).json({
         success: false,
         message: 'Utilisateur introuvable. Veuillez vous reconnecter.',

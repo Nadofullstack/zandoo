@@ -1,4 +1,5 @@
 import Produit from '../../models/Produit.js';
+import { notifierModerationProduit } from '../../services/notificationService.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helpers
@@ -20,16 +21,17 @@ const PROJECTION_LISTE = {
 ───────────────────────────────────────────────────────────────────────────── */
 export const getStatistiquesProduits = async (_req, res) => {
   try {
-    const [enStock, enRupture, faible, total] = await Promise.all([
+    const [enStock, enRupture, faible, total, suspendus] = await Promise.all([
       Produit.countDocuments({ statut: 'en_stock' }),
       Produit.countDocuments({ statut: 'en_rupture' }),
       Produit.countDocuments({ statut: 'faible' }),
       Produit.countDocuments(),
+      Produit.countDocuments({ 'moderation.statut': 'suspendu' }),
     ]);
 
     return res.status(200).json({
       success: true,
-      data: { statistiques: { enStock, enRupture, faible, total } },
+      data: { statistiques: { enStock, enRupture, faible, total, suspendus } },
     });
   } catch (erreur) {
     console.error('Erreur getStatistiquesProduits:', erreur);
@@ -56,11 +58,15 @@ export const getProduits = async (req, res) => {
     const filtre = {};
 
     if (statut && STATUTS_VALIDES.includes(statut))  filtre.statut    = statut;
+    if (req.query.moderation === 'suspendu')          filtre['moderation.statut'] = 'suspendu';
+    if (req.query.moderation === 'actif')             filtre['moderation.statut'] = { $ne: 'suspendu' };
     if (categorie)                                    filtre.categorie = categorie;
     if (vendeur)                                      filtre.vendeur   = vendeur;
 
     if (recherche.trim()) {
-      filtre.$text = { $search: recherche.trim() };
+      /* Recherche partielle (« chaus » trouve « Chaussures ») ; texte échappé, longueur bornée */
+      const motif = new RegExp(recherche.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filtre.$or = [{ nom: motif }, { reference: motif }];
     }
 
     const saut = (Number(page) - 1) * Number(limite);
@@ -161,6 +167,52 @@ export const modifierStatutProduit = async (req, res) => {
     });
   } catch (erreur) {
     console.error('Erreur modifierStatutProduit:', erreur);
+    return res.status(500).json({ success: false, message: 'Erreur serveur.' });
+  }
+};
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   PATCH /api/admin/produits/:id/moderation   { statut: 'suspendu' | 'actif', motif }
+   Suspend (masque partout, bloque l'achat) ou réactive un produit.
+   Le motif est obligatoire pour une suspension et transmis au vendeur.
+───────────────────────────────────────────────────────────────────────────── */
+export const modererProduit = async (req, res) => {
+  try {
+    const { statut } = req.body ?? {};
+    const motif = String(req.body?.motif ?? '').trim().slice(0, 500);
+
+    if (!['suspendu', 'actif'].includes(statut)) {
+      return res.status(422).json({ success: false, message: 'Statut de modération invalide (suspendu ou actif).' });
+    }
+    if (statut === 'suspendu' && motif.length < 5) {
+      return res.status(422).json({ success: false, message: 'Indiquez le motif de la suspension (il sera communiqué au vendeur).' });
+    }
+
+    const produit = await Produit.findByIdAndUpdate(
+      req.params.id,
+      { $set: { moderation: { statut, motif: statut === 'suspendu' ? motif : '', par: req.user._id, modifieAt: new Date() } } },
+      { returnDocument: 'after', runValidators: true },
+    )
+      .populate('categorie', 'nom slug')
+      .populate('vendeur', 'nomEntreprise utilisateur')
+      .lean();
+
+    if (!produit) return res.status(404).json({ success: false, message: 'Produit introuvable.' });
+
+    notifierModerationProduit({
+      vendeurUtilisateur: produit.vendeur?.utilisateur,
+      nomProduit: produit.nom,
+      suspendu: statut === 'suspendu',
+      motif,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: statut === 'suspendu' ? 'Produit suspendu : il n’est plus visible ni achetable.' : 'Produit réactivé.',
+      data: { produit },
+    });
+  } catch (erreur) {
+    console.error('Erreur modererProduit:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }
 };

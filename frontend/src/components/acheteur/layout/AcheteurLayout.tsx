@@ -13,7 +13,7 @@ interface Props {
  */
 export default function AcheteurLayout({ children }: Props) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#f8f9ff]">
+    <div className="min-h-dvh flex flex-col bg-[#f8f9ff]">
       <TopNavBar />
       <main className="flex-1">{children}</main>
       <Footer />

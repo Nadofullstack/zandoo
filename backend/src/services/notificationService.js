@@ -66,6 +66,18 @@ export const notifierStatutCommande = ({ acheteur, commandeId, numero, statut, n
   });
 };
 
+/** Vendeur : un de ses produits a été suspendu ou réactivé par l'administration. */
+export const notifierModerationProduit = ({ vendeurUtilisateur, nomProduit, suspendu, motif }) =>
+  notifier({
+    destinataire: vendeurUtilisateur,
+    type:   'moderation',
+    titre:  suspendu ? `Produit suspendu : ${nomProduit}` : `Produit réactivé : ${nomProduit}`,
+    contenu: suspendu
+      ? `Motif : ${motif}. Le produit n'est plus visible. Corrigez-le puis contactez l'équipe ZANDOO.`
+      : 'Votre produit est de nouveau visible et peut être commandé.',
+    lien:   '/vendeur/produits',
+  });
+
 /** Vendeur : une commande a été annulée par l'acheteur ou l'administration. */
 export const notifierAnnulationVendeur = ({ vendeurUtilisateur, numero, auteur }) =>
   notifier({

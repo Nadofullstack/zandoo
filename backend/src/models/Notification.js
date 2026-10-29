@@ -10,6 +10,7 @@ export const TYPES_NOTIFICATION = [
   'commande_annulee',    // vendeur ou acheteur : annulation
   'avis_nouveau',        // vendeur : un client a noté un produit
   'avis_reponse',        // acheteur : la boutique a répondu à son avis
+  'moderation',          // vendeur : produit suspendu ou réactivé par l'administration
   'systeme',             // annonces de la plateforme
 ];
 

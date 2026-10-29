@@ -1,5 +1,5 @@
 import Panier from '../../models/Panier.js';
-import Produit from '../../models/Produit.js';
+import Produit, { estSuspendu } from '../../models/Produit.js';
 
 /**
  * GET /api/acheteur/panier
@@ -80,7 +80,7 @@ export const ajouterAuPanier = async (req, res) => {
 
     /* Vérifier que le produit existe et est disponible */
     const produit = await Produit.findById(produitId).select(
-      'nom prix prixPromotionnel quantiteDisponible enStock vendeur statut'
+      'nom prix prixPromotionnel quantiteDisponible enStock vendeur statut moderation'
     );
 
     if (!produit) {
@@ -90,7 +90,7 @@ export const ajouterAuPanier = async (req, res) => {
       });
     }
 
-    if (!produit.enStock || produit.statut === 'en_rupture') {
+    if (!produit.enStock || produit.statut === 'en_rupture' || estSuspendu(produit)) {
       return res.status(400).json({
         success: false,
         message: 'Ce produit n\'est pas disponible actuellement.',
@@ -225,9 +225,9 @@ export const modifierQuantite = async (req, res) => {
     }
 
     /* Vérifier le stock disponible */
-    const produit = await Produit.findById(ligne.produit).select('quantiteDisponible enStock statut');
+    const produit = await Produit.findById(ligne.produit).select('quantiteDisponible enStock statut moderation');
 
-    if (!produit || !produit.enStock || produit.statut === 'en_rupture') {
+    if (!produit || !produit.enStock || produit.statut === 'en_rupture' || estSuspendu(produit)) {
       return res.status(400).json({
         success: false,
         message: 'Ce produit n\'est plus disponible.',

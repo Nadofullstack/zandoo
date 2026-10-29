@@ -12,7 +12,17 @@
   box-sizing: border-box;
 }
 
+html {
+  /* Empêche iOS d'agrandir le texte en mode paysage */
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  /* Les ancres (#avis, sommaire…) ne passent pas sous la barre de navigation collante */
+  scroll-padding-top: 5.5rem;
+}
+
 body {
+  /* Aucun défilement horizontal parasite (halos décoratifs, carrousels) — `clip` préserve position: sticky */
+  overflow-x: clip;
   font-family: 'Hanken Grotesk', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -93,3 +103,37 @@ body {
   letter-spacing: 0.05em;
   color: var(--color-primary);
 }
+
+/* ── Responsivité globale ────────────────────────────────────────────────── */
+
+/* Sur téléphone, un champ en dessous de 16 px déclenche le zoom automatique de
+   Safari iOS au focus : on impose 16 px quelle que soit la classe utilitaire. */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* Marges de sécurité des écrans à encoche (iPhone) pour les éléments fixés en bas */
+.pb-securite { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+.mb-securite { margin-bottom: env(safe-area-inset-bottom); }
+
+/* Éléments tactiles : pas de délai ni de surlignage gris au toucher */
+button, a, [role='button'] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* Défilement interne discret (listes de catégories…) :
+   barre fine, pas d'effet de rebond qui ferait défiler la page derrière. */
+.defilement-fin {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(1 16 35 / 0.18) transparent;
+  scroll-behavior: smooth;
+}
+.defilement-fin::-webkit-scrollbar { width: 6px; }
+.defilement-fin::-webkit-scrollbar-track { background: transparent; }
+.defilement-fin::-webkit-scrollbar-thumb { background: rgb(1 16 35 / 0.18); border-radius: 9999px; }
+.defilement-fin:hover::-webkit-scrollbar-thumb { background: rgb(1 16 35 / 0.3); }
+@media (prefers-reduced-motion: reduce) { .defilement-fin { scroll-behavior: auto; } }

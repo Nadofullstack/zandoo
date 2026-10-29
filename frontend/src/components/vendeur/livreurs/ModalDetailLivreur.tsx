@@ -64,7 +64,7 @@ export default function ModalDetailLivreur({ livreurId, onFermer }: Props) {
       aria-modal="true"
       aria-labelledby="modal-detail-livreur-vendeur-titre"
     >
-      <div className="bg-surface w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="bg-surface w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90dvh]">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">

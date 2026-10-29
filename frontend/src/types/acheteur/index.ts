@@ -4,8 +4,11 @@ export interface CategorieResumee {
   _id: string;
   nom: string;
   slug: string;
-  icone?: string;
-  image?: string;
+  icone?: string | null;
+  /** Visuel admin, sinon photo d'un produit récent de la catégorie */
+  image?: string | null;
+  /** Produits visibles (sous-catégories incluses pour une racine) */
+  nombreProduits?: number;
   sousCategories?: CategorieResumee[];
 }
 
@@ -145,7 +148,8 @@ export interface ReponseDetailProduit {
 
 export interface ReponseCategories {
   success: boolean;
-  data: { categories: CategorieResumee[] };
+  /** pourVous : sous-catégories les plus fournies (sélection de la vitrine) */
+  data: { categories: CategorieResumee[]; pourVous?: CategorieResumee[] };
 }
 
 /* ── Paramètres de filtre catalogue ──────────────────────────────────────── */

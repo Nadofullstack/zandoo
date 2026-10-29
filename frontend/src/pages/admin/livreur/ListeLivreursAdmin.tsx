@@ -27,7 +27,7 @@ export default function ListeLivreursAdmin() {
 
       {/* En-tête */}
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary">Livreurs des vendeurs</h1>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Livreurs des vendeurs</h1>
         <p className="text-sm text-[#74777d] mt-1">
           Consultez et supprimez les livreurs créés par les vendeurs de la plateforme.
         </p>

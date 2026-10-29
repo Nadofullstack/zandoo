@@ -97,12 +97,12 @@ export default function MonComptePage() {
 
   return (
     <AcheteurLayout>
-      <div className="min-h-screen bg-gradient-to-br from-[#f8f9ff] via-white to-[#eef0fb] py-8 px-4">
+      <div className="min-h-dvh bg-gradient-to-br from-[#f8f9ff] via-white to-[#eef0fb] py-8 px-4">
         <div className="max-w-4xl mx-auto">
 
           {/* En-tête */}
           <div className="mb-8">
-            <h1 className="text-3xl font-bold text-gray-900">Mon compte</h1>
+            <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Mon compte</h1>
             <p className="text-gray-500 mt-1">Gérez votre profil et vos activités sur ZanDoo</p>
           </div>
 
@@ -173,7 +173,7 @@ export default function MonComptePage() {
                   <ActionItem icon={<Heart size={18} className="text-red-500" />} title="Mes favoris" description="Retrouvez vos articles préférés" to="/favoris" color="red" badge={nombreFavoris ? `${nombreFavoris}` : undefined} />
                   <ActionItem icon={<MapPin size={18} className="text-purple-500" />} title="Adresses de livraison" description="Gérez vos adresses d'expédition" to="/mes-adresses" color="purple" />
                   <ActionItem icon={<CreditCard size={18} className="text-green-500" />} title="Moyens de paiement" description="Gérez vos méthodes de paiement" color="green" bientot />
-                  <ActionItem icon={<Settings size={18} className="text-gray-500" />} title="Paramètres" description="Préférences et configuration du compte" color="gray" bientot />
+                  <ActionItem icon={<Settings size={18} className="text-gray-500" />} title="Paramètres et sécurité" description="Mot de passe, adresse e-mail, appareils connectés" to="/parametres" color="gray" badge={utilisateur.emailVerifie === false ? 'E-mail à confirmer' : undefined} />
                 </div>
               </div>
 

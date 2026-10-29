@@ -11,3 +11,4 @@ export * from './publicite';
 export * from './pageStatique';
 export * from './article';
 export * from './livreur';
+export * from './avis';

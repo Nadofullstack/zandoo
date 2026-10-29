@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { SlidersHorizontal } from 'lucide-react';
 import AcheteurLayout from '../../components/acheteur/layout/AcheteurLayout';
 import FiltresCatalogue from '../../components/acheteur/catalogue/FiltresCatalogue';
@@ -10,27 +10,29 @@ import type { TriCatalogue } from '../../types/acheteur';
 
 export default function CataloguePage() {
   const [searchParams] = useSearchParams();
+  /* /catalogue/categorie/:slug — le serveur accepte un slug ou un identifiant */
+  const { slug } = useParams<{ slug?: string }>();
   const { produits, pagination, chargement, erreur, filtre, setFiltre } = useCatalogue();
 
   /* Sync params URL → filtres au montage */
   useEffect(() => {
     const q   = searchParams.get('q') ?? '';
-    const cat = searchParams.get('categorie') ?? '';
+    const cat = slug ?? searchParams.get('categorie') ?? '';
     if (q || cat) setFiltre({ recherche: q, categorie: cat });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [slug]);
 
   return (
     <AcheteurLayout>
-      <div className="bg-[#F8F9FF] min-h-screen">
-        <div className="mx-auto px-6 lg:px-10 py-10">
+      <div className="bg-[#F8F9FF] min-h-dvh">
+        <div className="mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
 
           {/* En-tête */}
-          <div className="mb-8">
+          <div className="mb-5 sm:mb-8">
             <p className="text-[#FC7701] text-xs font-bold uppercase tracking-widest mb-1">
               {filtre.recherche ? 'Résultats de recherche' : 'Catalogue'}
             </p>
-            <h1 className="text-3xl font-black text-[#011023]">
+            <h1 className="text-2xl sm:text-3xl font-black text-[#011023] break-words">
               {filtre.recherche
                 ? `"${filtre.recherche}"`
                 : 'Tous les produits'}
@@ -44,7 +46,7 @@ export default function CataloguePage() {
           </div>
 
           {/* Contenu : filtres + grille */}
-          <div className="flex gap-8 items-start">
+          <div className="flex flex-col lg:flex-row gap-4 lg:gap-8 lg:items-start">
             <FiltresCatalogue
               tri={filtre.tri}
               prixMin={filtre.prixMin}
@@ -55,7 +57,7 @@ export default function CataloguePage() {
               onChangeCategorie={(id) => setFiltre({ categorie: id, page: 1 })}
             />
 
-            <div className="flex-1">
+            <div className="flex-1 min-w-0">
               <GrilleProduits produits={produits} chargement={chargement} erreur={erreur} />
               {pagination && (
                 <PaginationCatalogue

@@ -89,7 +89,59 @@ export default function TableauLivreurs({
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      {/* Mobile et tablette : cartes (8 colonnes ne tiennent qu'à partir de xl) */}
+      <ul className="xl:hidden grid gap-3 md:grid-cols-2" aria-label="Liste de mes livreurs">
+        {livreurs.map((l) => {
+          const enCours = chargementAction === l._id;
+          const nom = l.utilisateur?.fullName ?? 'ce livreur';
+          return (
+            <li key={l._id} className="rounded-xl border border-gray-200 bg-white p-3.5 flex flex-col">
+              <div className="flex items-start gap-3">
+                <AvatarLivreur livreur={l} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-primary text-sm truncate">{l.utilisateur?.fullName ?? '—'}</p>
+                  <p className="text-xs text-[#74777d] truncate">{l.utilisateur?.email ?? '—'}</p>
+                </div>
+                <BadgeStatutLivreur statut={l.statut} />
+              </div>
+              <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 mt-3 text-xs">
+                <div className="min-w-0"><dt className="text-[#74777d]">Téléphone</dt><dd className="text-primary truncate">{l.telephone || l.utilisateur?.phone || '—'}</dd></div>
+                <div className="min-w-0"><dt className="text-[#74777d]">Ville</dt><dd className="text-primary truncate">{l.villeService || '—'}</dd></div>
+                <div className="min-w-0"><dt className="text-[#74777d]">Véhicule</dt><dd className="text-primary truncate">{l.typeVehicule ? LIBELLE_VEHICULE[l.typeVehicule] : '—'}{l.numeroplaque ? ` · ${l.numeroplaque}` : ''}</dd></div>
+                <div className="min-w-0"><dt className="text-[#74777d]">Profil</dt><dd className={l.profilComplete ? 'text-green-700 font-semibold' : 'text-[#74777d]'}>{l.profilComplete ? 'Complet' : 'Incomplet'}</dd></div>
+              </dl>
+              <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-gray-100">
+                <span className="text-xs text-[#74777d]">
+                  Ajouté le {new Date(l.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
+                </span>
+                <div className="flex items-center shrink-0">
+                  {enCours ? <Loader2 size={17} className="animate-spin text-accent" /> : (
+                    <>
+                      <button onClick={() => setLivreurDetailId(l._id)} aria-label={`Voir les détails de ${nom}`}
+                        className="p-2 rounded-lg text-primary hover:bg-primary/10"><Eye size={17} /></button>
+                      {l.statut === 'suspendu' ? (
+                        <button onClick={() => ouvrir('activer', l)} aria-label={`Activer ${nom}`}
+                          className="p-2 rounded-lg text-green-600 hover:bg-green-50"><UserCheck size={17} /></button>
+                      ) : (
+                        <button onClick={() => ouvrir('suspendre', l)} aria-label={`Suspendre ${nom}`}
+                          className="p-2 rounded-lg text-orange-500 hover:bg-orange-50"><Ban size={17} /></button>
+                      )}
+                      {!l.profilComplete && (
+                        <button onClick={() => ouvrir('renvoi', l)} aria-label={`Renvoyer l'invitation à ${nom}`}
+                          className="p-2 rounded-lg text-blue-500 hover:bg-blue-50"><Mail size={17} /></button>
+                      )}
+                      <button onClick={() => ouvrir('supprimer', l)} aria-label={`Supprimer ${nom}`}
+                        className="p-2 rounded-lg text-red-500 hover:bg-red-50"><Trash2 size={17} /></button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="hidden xl:block overflow-x-auto rounded-xl border border-gray-200">
         <table className="w-full text-sm" aria-label="Liste de mes livreurs">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>

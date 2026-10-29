@@ -36,7 +36,7 @@ export default function DispositionAdmin({ children }: DispositionAdminProps) {
   }, [menuOuvert]);
 
   return (
-    <div className="flex min-h-screen bg-[#f4f6fb]">
+    <div className="flex min-h-dvh bg-[#f4f6fb]">
       {/* Sidebar — desktop toujours visible, mobile via drawer */}
       <SidebarAdmin
         ouvert={menuOuvert}

@@ -78,7 +78,7 @@ export default function ModalDetailCommande({ commandeId, onFermer }: Props) {
           aria-modal="true"
           aria-label="Détail commande"
           onClick={(e) => e.stopPropagation()}
-          className={`bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col transition-all duration-200 ${
+          className={`bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90dvh] flex flex-col transition-all duration-200 ${
             ouvert ? 'scale-100 translate-y-0' : 'scale-95 translate-y-4'
           }`}
         >

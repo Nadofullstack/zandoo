@@ -49,3 +49,35 @@ export const limiteActivation = limiteurDebit({
   fenetreMs: 15 * MINUTE,
   message: 'Trop de tentatives. Réessayez dans 15 minutes.',
 });
+
+/* ── Sécurité du compte ───────────────────────────────────────────────────── */
+
+const adresseVisee = (req) => {
+  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  return email ? `oubli:${email}` : null;
+};
+
+/** Mot de passe oublié : par IP, et par adresse visée (évite d'inonder une boîte mail) */
+export const limiteOubliIp = limiteurDebit({
+  max: 10, fenetreMs: 60 * MINUTE,
+  message: 'Trop de demandes de réinitialisation. Réessayez dans une heure.',
+});
+export const limiteOubliAdresse = limiteurDebit({
+  max: 3, fenetreMs: 60 * MINUTE, cle: adresseVisee,
+  message: 'Plusieurs e-mails ont déjà été envoyés à cette adresse. Vérifiez vos courriers indésirables ou réessayez dans une heure.',
+});
+
+export const limiteReinitialisation = limiteurDebit({
+  max: 10, fenetreMs: 15 * MINUTE,
+  message: 'Trop de tentatives. Réessayez dans 15 minutes.',
+});
+
+/** Actions d'un utilisateur connecté (clé = compte) */
+export const limiteChangementMotDePasse = limiteurDebit({
+  max: 5, fenetreMs: 15 * MINUTE, cle: (req) => `mdp:${req.user?._id}`, compterEchecsSeulement: true,
+  message: 'Trop de tentatives de changement de mot de passe. Réessayez dans 15 minutes.',
+});
+export const limiteRenvoiVerification = limiteurDebit({
+  max: 3, fenetreMs: 60 * MINUTE, cle: (req) => `verif:${req.user?._id}`,
+  message: 'Plusieurs liens ont déjà été envoyés. Vérifiez vos courriers indésirables ou réessayez dans une heure.',
+});

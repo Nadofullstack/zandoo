@@ -122,7 +122,7 @@ export default function ClocheNotifications({ theme = 'sombre' }: Props) {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -6, scale: 0.98, transition: { duration: 0.12 } }}
             transition={{ duration: 0.18 }}
-            className="absolute right-0 mt-2 w-[min(22rem,calc(100vw-2rem))] bg-white rounded-2xl shadow-2xl shadow-black/15 border border-gray-100 overflow-hidden z-50 origin-top-right"
+            className="fixed left-3 right-3 top-16 sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-[22rem] bg-white rounded-2xl shadow-2xl shadow-black/15 border border-gray-100 overflow-hidden z-50 origin-top-right"
             role="dialog"
             aria-label="Notifications"
           >
@@ -135,7 +135,7 @@ export default function ClocheNotifications({ theme = 'sombre' }: Props) {
               )}
             </div>
 
-            <div className="max-h-[60vh] overflow-y-auto">
+            <div className="max-h-[60dvh] overflow-y-auto">
               {chargement && notifications.length === 0 ? (
                 <div className="flex justify-center py-10"><Loader2 size={20} className="animate-spin text-gray-300" /></div>
               ) : notifications.length === 0 ? (

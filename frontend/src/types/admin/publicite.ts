@@ -5,6 +5,8 @@ import type { Pagination } from './common';
 export type StatutPublicite      = 'brouillon' | 'active' | 'pausee' | 'expiree';
 export type TypePublicite        = 'banniere' | 'mise_en_avant_produit' | 'mise_en_avant_vendeur';
 export type EmplacementPublicite = 'accueil_haut' | 'accueil_milieu' | 'sidebar' | 'page_categorie' | 'page_produit';
+/** Emplacements réellement affichés sur le site (les autres sont des valeurs historiques) */
+export type EmplacementDiffuse = 'accueil_haut' | 'accueil_milieu';
 
 export interface Publicite {
   _id: string;
@@ -17,8 +19,8 @@ export interface Publicite {
   accroche?: string;
   description?: string;
   libelleBouton?: string;
-  produit?: { _id: string; nom: string; reference: string } | null;
-  vendeur?: { _id: string; nomEntreprise: string } | null;
+  produit?: { _id: string; nom: string; reference: string; photoCouverture?: string | null; prix?: number; prixPromotionnel?: number | null } | null;
+  vendeur?: { _id: string; nomEntreprise: string; logo?: string | null; banniere?: string | null; statut?: string } | null;
   dateDebut: string;
   dateFin: string;
   statut: StatutPublicite;
@@ -44,7 +46,7 @@ export interface FormulairePublicite {
   vendeur: string;
   dateDebut: string;
   dateFin: string;
-  statut: StatutPublicite;
+  statut: Exclude<StatutPublicite, 'expiree'>;
   ordre: number;
 }
 

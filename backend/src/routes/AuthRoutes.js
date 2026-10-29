@@ -8,7 +8,20 @@ import {
   limiteConnexionCompte,
   limiteInscription,
   limiteGoogle,
+  limiteOubliIp,
+  limiteOubliAdresse,
+  limiteReinitialisation,
+  limiteChangementMotDePasse,
+  limiteRenvoiVerification,
 } from '../middlewares/limitesAuthentification.js';
+import {
+  motDePasseOublie,
+  reinitialiserMotDePasse,
+  changerMotDePasse,
+  renvoyerVerification,
+  verifierEmail,
+  deconnecterAutresAppareils,
+} from '../controllers/auth/CompteControleur.js';
 
 const router = Router();
 
@@ -19,5 +32,13 @@ router.post('/logout',   logout);
 router.post('/google',   limiteGoogle, googleLogin);
 router.get('/me',        protect, getMe);
 router.put('/me',        protect, updateMe);
+
+/* ── Sécurité du compte ───────────────────────────────────────────────────── */
+router.post('/mot-de-passe-oublie',          limiteOubliIp, limiteOubliAdresse, motDePasseOublie);
+router.post('/reinitialiser-mot-de-passe',   limiteReinitialisation, reinitialiserMotDePasse);
+router.post('/verifier-email',               limiteReinitialisation, verifierEmail);
+router.post('/verification-email',           protect, limiteRenvoiVerification, renvoyerVerification);
+router.put('/mot-de-passe',                  protect, limiteChangementMotDePasse, changerMotDePasse);
+router.post('/deconnexion-autres-appareils', protect, deconnecterAutresAppareils);
 
 export default router;

@@ -37,7 +37,7 @@ export default function DispositionVendeur({ children }: Props) {
   }, [menuOuvert]);
 
   return (
-    <div className="flex min-h-screen bg-[#f4f6fb]">
+    <div className="flex min-h-dvh bg-[#f4f6fb]">
       {/* Sidebar — desktop toujours visible, mobile via drawer */}
       <SidebarVendeur
         ouvert={menuOuvert}

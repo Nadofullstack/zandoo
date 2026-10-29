@@ -35,7 +35,39 @@ export default function TableauReclamations({
   }
 
   return (
-    <div className="overflow-x-auto rounded-xl border border-gray-200">
+    <>
+    {/* Mobile et tablette : cartes (toute la carte ouvre le ticket) */}
+    <ul className="lg:hidden grid gap-3 md:grid-cols-2" aria-label="Liste des réclamations">
+      {reclamations.map((rec) => (
+        <li key={rec._id}>
+          <Link
+            to={`/admin/reclamations/${rec._id}`}
+            aria-label={`Voir la réclamation ${rec.numero}`}
+            className="block h-full rounded-xl border border-gray-200 bg-white p-3.5 active:bg-gray-50 transition-colors"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <span className="font-mono text-xs font-semibold text-primary bg-gray-100 px-2 py-0.5 rounded">{rec.numero}</span>
+              <BadgeStatutTicket statut={rec.statut} />
+            </div>
+            <p className="text-sm font-semibold text-primary mt-2 line-clamp-2">{rec.sujet}</p>
+            <p className="text-xs text-[#74777d] mt-1">
+              {rec.utilisateur?.fullName ?? '—'} <span className="capitalize">· {rec.roleUtilisateur}</span>
+            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-gray-100">
+              <span className="text-xs text-[#74777d]">{LABELS_CATEGORIE[rec.categorie] ?? rec.categorie}</span>
+              <span className="flex items-center gap-2">
+                <BadgePriorite priorite={rec.priorite} />
+                <span className="text-xs text-[#74777d] whitespace-nowrap">
+                  {new Date(rec.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' })}
+                </span>
+              </span>
+            </div>
+          </Link>
+        </li>
+      ))}
+    </ul>
+
+    <div className="hidden lg:block overflow-x-auto rounded-xl border border-gray-200">
       <table className="w-full text-sm" aria-label="Liste des réclamations">
         <thead className="bg-gray-50 border-b border-gray-200">
           <tr>
@@ -111,5 +143,6 @@ export default function TableauReclamations({
         </tbody>
       </table>
     </div>
+    </>
   );
 }

@@ -1,27 +1,13 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import jwt from 'jsonwebtoken';
 import { OAuth2Client } from 'google-auth-library';
 import User from '../../models/User.js';
 import env from '../../config/env.js';
+import { poserSession, effacerSession } from '../../services/jetonService.js';
+import { envoyerLienVerification } from './CompteControleur.js';
 
 /* Client Google pour vérifier les tokens envoyés depuis le frontend */
 const googleClient = new OAuth2Client(env.google.clientId);
-
-const generateToken = (userId) => {
-  return jwt.sign({ id: userId }, env.jwt.secret, {
-    expiresIn: env.jwt.expiresIn,
-  });
-};
-
-const setCookieToken = (res, token) => {
-  res.cookie('token', token, {
-    httpOnly: true,
-    secure:   env.server.nodeEnv === 'production',
-    sameSite: 'strict',
-    maxAge:   7 * 24 * 60 * 60 * 1000,
-  });
-};
 
 /**
  * Empreinte bcrypt factice : comparée quand le compte n'existe pas, pour que le
@@ -42,6 +28,7 @@ const buildUserPayload = (user) => ({
   phone:      user.phone,
   role:       user.role,
   estVendeur: user.estVendeur ?? false,
+  emailVerifie: user.isVerified ?? false,
 });
 
 /**
@@ -82,6 +69,7 @@ export const googleLogin = async (req, res) => {
         password: motDePasseAleatoire(),
         googleId,
         avatar:   picture,
+        isVerified: true, // adresse vérifiée par Google (email_verified)
       });
     } else {
       if (!user.isActive) {
@@ -92,13 +80,14 @@ export const googleLogin = async (req, res) => {
         user.password = motDePasseAleatoire();
         await user.save();
       }
-      if (!user.googleId) {
-        user.googleId = googleId;
+      if (!user.googleId || !user.isVerified) {
+        user.googleId = user.googleId || googleId;
+        user.isVerified = true; // Google garantit la propriété de l'adresse
         await user.save();
       }
     }
 
-    setCookieToken(res, generateToken(user._id));
+    poserSession(res, user);
 
     return res.status(200).json({
       success: true,
@@ -146,7 +135,7 @@ export const login = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Compte suspendu. Contactez le support.' });
     }
 
-    setCookieToken(res, generateToken(user._id));
+    poserSession(res, user);
 
     return res.status(200).json({
       success: true,
@@ -167,11 +156,7 @@ export const login = async (req, res) => {
  * Déconnecte l'utilisateur en vidant le cookie JWT httpOnly.
  */
 export const logout = async (_req, res) => {
-  res.clearCookie('token', {
-    httpOnly: true,
-    secure:   env.server.nodeEnv === 'production',
-    sameSite: 'strict',
-  });
+  effacerSession(res);
   return res.status(200).json({ success: true, message: 'Déconnexion réussie.' });
 };
 
@@ -194,8 +179,10 @@ export const register = async (req, res) => {
 
     const user = await User.create({ fullName, email, phone, password });
 
-    const token = generateToken(user._id);
-    setCookieToken(res, token);
+    poserSession(res, user);
+
+    /* Vérification de l'adresse : best-effort (le compte reste utilisable) */
+    envoyerLienVerification(user).catch((e) => console.error('E-mail de vérification:', e.message));
 
     return res.status(201).json({
       success: true,

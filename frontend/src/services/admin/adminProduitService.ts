@@ -3,6 +3,7 @@ import type {
   ReponseListeProduits,
   ReponseProduit,
   ReponseStatistiquesProduits,
+  StatutModeration,
   StatutProduit,
 } from '../../types/admin';
 
@@ -16,6 +17,7 @@ export async function getProduits(params?: {
   categorie?: string;
   vendeur?: string;
   recherche?: string;
+  moderation?: StatutModeration;
   page?: number;
   limite?: number;
 }): Promise<ReponseListeProduits> {
@@ -39,5 +41,11 @@ export async function modifierStatutProduit(
 
 export async function supprimerProduit(id: string): Promise<{ success: boolean; message: string }> {
   const { data } = await api.delete(`/admin/produits/${id}`);
+  return data;
+}
+
+/** Suspend (motif obligatoire, communiqué au vendeur) ou réactive un produit. */
+export async function modererProduit(id: string, statut: StatutModeration, motif = ''): Promise<ReponseProduit> {
+  const { data } = await api.patch(`/admin/produits/${id}/moderation`, { statut, motif });
   return data;
 }

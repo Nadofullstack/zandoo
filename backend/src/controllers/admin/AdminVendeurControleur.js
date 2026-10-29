@@ -55,7 +55,8 @@ export const getVendeurs = async (req, res) => {
     }
 
     if (recherche.trim()) {
-      const regex = new RegExp(recherche.trim(), 'i');
+      /* Texte saisi échappé : pas de syntaxe regex (erreur 500 ou requête coûteuse) */
+      const regex = new RegExp(recherche.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
       filtre.$or = [{ nomEntreprise: regex }, { emailContact: regex }];
     }
 

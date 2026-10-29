@@ -20,7 +20,7 @@ export default function ListeUtilisateursAdmin() {
 
       {/* En-tête */}
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary">Gestion des utilisateurs</h1>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Gestion des utilisateurs</h1>
         <p className="text-sm text-[#74777d] mt-1">
           Consultez, modifiez et gérez tous les comptes de la plateforme.
         </p>

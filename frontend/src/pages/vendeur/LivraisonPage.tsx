@@ -95,8 +95,8 @@ export default function LivraisonPage() {
                   description="Tarif appliqué aux villes qui ne figurent dans aucune zone. Désactivé : ces acheteurs ne pourront pas être livrés."
                 />
                 {form.autresVillesActif && (
-                  <div className="grid grid-cols-3 gap-3">
-                    <div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div className="col-span-2 sm:col-span-1">
                       <label htmlFor="autres-tarif" className="label-admin">Tarif (FCFA)</label>
                       <input id="autres-tarif" type="number" min={0} step={100} value={form.tarifAutresVilles} onChange={(e) => modifier({ tarifAutresVilles: e.target.value })} placeholder="3000" className={CHAMP} />
                     </div>
@@ -165,7 +165,7 @@ export default function LivraisonPage() {
         </section>
 
         {/* Barre d'enregistrement */}
-        <div className="fixed bottom-0 inset-x-0 lg:left-64 z-20 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 py-3 flex items-center justify-end gap-4">
+        <div className="fixed bottom-0 inset-x-0 lg:left-64 z-20 bg-white/95 backdrop-blur border-t border-gray-200 px-4 sm:px-6 pt-3 pb-securite flex items-center justify-end gap-4">
           {modifie && <span className="text-xs text-[#74777d]">Modifications non enregistrées</span>}
           <Button type="submit" isLoading={enregistrement} loadingText="Enregistrement…" className="!w-auto px-8 py-2.5">
             Enregistrer

@@ -66,11 +66,11 @@ export default function DrawerCommande({ ouvert, onFermer }: Props) {
           role="dialog"
           aria-modal="true"
           aria-label="Passer commande"
-          className={`bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl max-h-[94vh] sm:max-h-[90vh] flex flex-col transition-all duration-300 ${ouvert ? 'translate-y-0 sm:scale-100' : 'translate-y-4 sm:scale-95'}`}
+          className={`bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-xl max-h-[94dvh] sm:max-h-[90dvh] flex flex-col transition-all duration-300 ${ouvert ? 'translate-y-0 sm:scale-100' : 'translate-y-4 sm:scale-95'}`}
           onClick={(e) => e.stopPropagation()}
         >
           {/* En-tête */}
-          <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
+          <div className="flex items-center justify-between px-4 sm:px-6 py-4 border-b border-gray-100">
             <h2 className="text-lg font-black text-[#011023]">Passer commande</h2>
             <button onClick={onFermer} disabled={c.envoi} className="w-8 h-8 flex items-center justify-center rounded-full text-gray-400 hover:text-gray-700 hover:bg-gray-100" aria-label="Fermer">
               <X size={18} />
@@ -78,7 +78,7 @@ export default function DrawerCommande({ ouvert, onFermer }: Props) {
           </div>
 
           {/* Étapes */}
-          <ol className="flex items-center px-6 py-3 gap-1 bg-gray-50 border-b border-gray-100">
+          <ol className="flex items-center px-4 sm:px-6 py-3 gap-1 bg-gray-50 border-b border-gray-100">
             {ETAPES_CHECKOUT.map((e, i) => (
               <li key={e} className="flex items-center gap-1 flex-1" aria-current={i === indexEtape ? 'step' : undefined}>
                 <span className={`flex items-center gap-1.5 text-xs font-semibold px-2 py-1 rounded-lg transition-colors ${
@@ -93,7 +93,7 @@ export default function DrawerCommande({ ouvert, onFermer }: Props) {
           </ol>
 
           {/* Contenu */}
-          <div className="flex-1 overflow-y-auto px-6 py-5">
+          <div className="flex-1 overflow-y-auto overscroll-contain px-4 sm:px-6 py-5">
             {c.erreur && (
               <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-xl text-sm text-red-700" role="alert">{c.erreur}</div>
             )}
@@ -132,7 +132,7 @@ export default function DrawerCommande({ ouvert, onFermer }: Props) {
           </div>
 
           {/* Actions */}
-          <div className="border-t border-gray-100 px-6 py-4 bg-white rounded-b-2xl">
+          <div className="border-t border-gray-100 px-4 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 bg-white sm:rounded-b-2xl">
             {c.etape !== 'adresse' && c.etape !== 'confirmation' && c.boutiques.length > 0 && (
               <p className="flex justify-between text-sm mb-3">
                 <span className="text-gray-500">Total {c.totaux.frais ? 'avec livraison' : ''}</span>

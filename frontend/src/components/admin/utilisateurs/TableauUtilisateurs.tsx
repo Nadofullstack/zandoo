@@ -59,7 +59,61 @@ export default function TableauUtilisateurs({ utilisateurs, chargementAction, on
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      {/* Mobile et tablette : cartes (7 colonnes ne tiennent qu'à partir de xl) */}
+      <ul className="xl:hidden grid gap-3 md:grid-cols-2" aria-label="Liste des utilisateurs">
+        {utilisateurs.map((u) => {
+          const enCours = chargementAction === u._id;
+          return (
+            <li key={u._id} className="rounded-xl border border-gray-200 bg-white p-3.5 flex flex-col">
+              <div className="flex items-start gap-3">
+                <AvatarUtilisateur utilisateur={u} />
+                <div className="flex-1 min-w-0">
+                  <p className="font-semibold text-primary text-sm truncate flex items-center gap-1.5">
+                    <span className="truncate">{u.fullName}</span>
+                    {u.isVerified
+                      ? <ShieldCheck size={14} className="text-green-600 shrink-0" aria-label="Compte vérifié" />
+                      : <ShieldOff size={14} className="text-gray-400 shrink-0" aria-label="Non vérifié" />}
+                  </p>
+                  <p className="text-xs text-[#74777d] truncate">{u.email}</p>
+                  <p className="text-xs text-[#74777d]">{u.phone || '—'}{u.googleId ? ' · via Google' : ''}</p>
+                </div>
+                <BadgeRole role={u.role} />
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-gray-100">
+                <span className="flex items-center gap-2 text-xs min-w-0">
+                  <span className={`inline-flex items-center gap-1 font-semibold ${u.isActive ? 'text-green-700' : 'text-red-600'}`}>
+                    {u.isActive ? <><UserCheck size={13} />Actif</> : <><UserX size={13} />Suspendu</>}
+                  </span>
+                  <span className="text-[#74777d] truncate">
+                    · {new Date(u.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  </span>
+                </span>
+                <div className="flex items-center shrink-0">
+                  {enCours ? <Loader2 size={17} className="animate-spin text-accent" /> : (
+                    <>
+                      <button onClick={() => setUtilisateurProfil(u)} aria-label={`Voir le profil de ${u.fullName}`}
+                        className="p-2 rounded-lg text-primary hover:bg-primary/10"><Eye size={17} /></button>
+                      {u.isActive ? (
+                        <button onClick={() => ouvrir('suspendre', u)} aria-label={`Suspendre ${u.fullName}`}
+                          className="p-2 rounded-lg text-orange-500 hover:bg-orange-50"><UserX size={17} /></button>
+                      ) : (
+                        <button onClick={() => ouvrir('activer', u)} aria-label={`Réactiver ${u.fullName}`}
+                          className="p-2 rounded-lg text-green-600 hover:bg-green-50"><UserCheck size={17} /></button>
+                      )}
+                      {u.role !== 'admin' && (
+                        <button onClick={() => ouvrir('supprimer', u)} aria-label={`Supprimer ${u.fullName}`}
+                          className="p-2 rounded-lg text-red-500 hover:bg-red-50"><Trash2 size={17} /></button>
+                      )}
+                    </>
+                  )}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+
+      <div className="hidden xl:block overflow-x-auto rounded-xl border border-gray-200">
         <table className="w-full text-sm" aria-label="Liste des utilisateurs">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>

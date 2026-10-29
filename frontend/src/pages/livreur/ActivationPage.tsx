@@ -150,7 +150,7 @@ export default function ActivationPage() {
 
 function PageLayout({ children }: { children: React.ReactNode }) {
   return (
-    <main className="min-h-screen bg-[#eef1f8] flex items-center justify-center px-4 py-8">
+    <main className="min-h-dvh bg-[#eef1f8] flex items-center justify-center px-4 py-8">
       <div className="w-full max-w-md">
 
         {/* Header card */}

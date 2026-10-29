@@ -34,7 +34,7 @@ function PanelEdition({
   return (
     <div className="fixed inset-0 z-40 bg-primary/50 backdrop-blur-sm flex items-center justify-center px-4"
       role="dialog" aria-modal="true">
-      <div className="bg-surface w-full max-w-3xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
+      <div className="bg-surface w-full max-w-3xl rounded-2xl shadow-2xl flex flex-col max-h-[90dvh]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
           <h2 className="text-base font-bold text-primary">{page ? 'Modifier la page' : 'Nouvelle page statique'}</h2>
           <button onClick={onFermer} className="p-1 rounded-lg text-gray-400 hover:text-primary"><X size={18} /></button>
@@ -134,13 +134,13 @@ export default function GestionPagesStatiquesAdmin() {
 
   return (
     <DispositionAdmin>
-      <header className="mb-6 flex items-start justify-between gap-4">
+      <header className="mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-primary">Pages statiques</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Pages statiques</h1>
           <p className="text-sm text-[#74777d] mt-1">Gérez le contenu des pages fixes du site.</p>
         </div>
         <button onClick={() => setPanelPage('nouveau')}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors shrink-0">
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors shrink-0">
           <Plus size={16} /> Nouvelle page
         </button>
       </header>
@@ -153,7 +153,38 @@ export default function GestionPagesStatiquesAdmin() {
       ) : pages.length === 0 ? (
         <div className="text-center py-20 text-[#74777d] text-sm">Aucune page statique.</div>
       ) : (
-        <div className="bg-surface border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
+        <>
+        {/* Mobile : cartes */}
+        <ul className="md:hidden space-y-3" aria-label="Pages statiques">
+          {pages.map((page) => (
+            <li key={page._id} className="bg-surface border border-gray-200 rounded-xl p-3.5 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-primary text-sm truncate">{page.titre}</p>
+                  <p className="font-mono text-xs text-accent truncate">{page.slug}</p>
+                </div>
+                <span className={`shrink-0 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  page.publiee ? 'bg-green-100 text-green-800 border border-green-200' : 'bg-gray-100 text-gray-600 border border-gray-200'
+                }`}>
+                  {page.publiee ? <><Eye size={11} /> Publiée</> : <><EyeOff size={11} /> Brouillon</>}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2 mt-3 pt-3 border-t border-gray-100">
+                <span className="text-xs text-[#74777d] truncate">
+                  {new Date(page.updatedAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  {page.modifiePar && ` · ${page.modifiePar.fullName}`}
+                </span>
+                <div className="flex items-center shrink-0">
+                  <button onClick={() => setPanelPage(page)} aria-label={`Modifier ${page.titre}`}
+                    className="p-2 rounded-lg text-primary hover:bg-primary/10"><Edit2 size={17} /></button>
+                  <button onClick={() => setModalSuppr({ ouvert: true, page })} aria-label={`Supprimer ${page.titre}`}
+                    className="p-2 rounded-lg text-red-500 hover:bg-red-50"><Trash2 size={17} /></button>
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <div className="hidden md:block bg-surface border border-gray-200 rounded-2xl shadow-sm overflow-x-auto">
           <table className="w-full text-sm" aria-label="Pages statiques">
             <thead className="bg-gray-50 border-b border-gray-200">
               <tr>
@@ -195,6 +226,7 @@ export default function GestionPagesStatiquesAdmin() {
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {/* Panel édition */}

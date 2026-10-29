@@ -75,7 +75,7 @@ export default function CarteProduit({ produit }: Props) {
 
         {/* Badge stock faible */}
         {estFaible && !indisponible && (
-          <div className="absolute top-3 left-3 bg-orange-500 text-white text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-1">
+          <div className="absolute top-2 left-2 sm:top-3 sm:left-3 bg-orange-500 text-white text-[10px] font-bold px-2 py-1 rounded-lg flex items-center gap-1">
             <AlertTriangle size={10} aria-hidden />
             Stock limité
           </div>
@@ -83,14 +83,14 @@ export default function CarteProduit({ produit }: Props) {
 
         {/* Badge promo (ne s'affiche pas si rupture) */}
         {aPromotion && !indisponible && !estFaible && (
-          <div className="absolute top-3 left-3 bg-red-500 text-white text-[11px] font-bold px-2 py-1 rounded-lg">
+          <div className="absolute top-2 left-2 sm:top-3 sm:left-3 bg-red-500 text-white text-[11px] font-bold px-2 py-1 rounded-lg">
             -{remise}%
           </div>
         )}
 
         {/* Badge promo sur stock faible (en bas pour ne pas chevaucher) */}
         {aPromotion && estFaible && (
-          <div className="absolute top-10 left-3 bg-red-500 text-white text-[11px] font-bold px-2 py-1 rounded-lg">
+          <div className="absolute top-9 left-2 sm:top-10 sm:left-3 bg-red-500 text-white text-[11px] font-bold px-2 py-1 rounded-lg">
             -{remise}%
           </div>
         )}
@@ -98,12 +98,12 @@ export default function CarteProduit({ produit }: Props) {
         {/* Bouton favori — toujours visible s'il est actif, sinon au survol (et sur mobile) */}
         <BoutonFavori
           produitId={produit._id}
-          className={`absolute top-3 right-3 z-10 ${estFavori(produit._id) ? '' : 'sm:opacity-0 sm:group-hover:opacity-100'}`}
+          className={`absolute top-2 right-2 sm:top-3 sm:right-3 z-10 ${estFavori(produit._id) ? '' : 'sm:opacity-0 sm:group-hover:opacity-100'}`}
         />
       </div>
 
       {/* Contenu */}
-      <div className="p-4 flex flex-col flex-1">
+      <div className="p-3 sm:p-4 flex flex-col flex-1">
         <span className="text-[11px] font-bold text-[#FC7701] uppercase tracking-wide mb-1">
           {produit.categorie?.nom}
         </span>
@@ -127,14 +127,14 @@ export default function CarteProduit({ produit }: Props) {
 
         {/* Prix */}
         <div className="mt-auto pt-3 border-t border-gray-100">
-          <span className="font-black text-base text-[#011023]">{formatPrix(prixAffiche)}</span>
+          <span className="font-black text-sm sm:text-base text-[#011023]">{formatPrix(prixAffiche)}</span>
           {aPromotion && (
-            <span className="ml-2 text-xs text-gray-400 line-through">{formatPrix(produit.prix)}</span>
+            <span className="block sm:inline sm:ml-2 text-xs text-gray-400 line-through">{formatPrix(produit.prix)}</span>
           )}
         </div>
 
         {/* Actions : discuter avec la boutique + ajouter au panier */}
-        <div className="flex items-center gap-2 mt-3">
+        <div className="flex items-center gap-1.5 sm:gap-2 mt-3">
           <BoutonDiscuter produitId={produit._id} className="flex-1" />
           <button
             onClick={handleAjouterAuPanier}

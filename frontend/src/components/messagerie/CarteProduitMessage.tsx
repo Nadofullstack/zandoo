@@ -45,7 +45,7 @@ export default function CarteProduitMessage({ produit: p, onRetirer, surFondSomb
   return (
     <Link
       to={`/produit/${p.slug}`}
-      className={`flex items-center gap-3 p-2 pr-3 rounded-xl min-w-[220px] max-w-xs transition-colors ${
+      className={`flex items-center gap-3 p-2 pr-3 rounded-xl min-w-[min(220px,100%)] max-w-xs transition-colors ${
         surFondSombre ? 'bg-white/10 hover:bg-white/15' : 'bg-white border border-gray-200 hover:border-gray-300'
       }`}
     >

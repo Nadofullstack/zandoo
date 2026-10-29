@@ -4,6 +4,7 @@ import { NavigationService } from './services/navigationService';
 import { PanierProvider } from './context/PanierContext';
 import { FavorisProvider } from './context/FavorisContext';
 import { TempsReelProvider } from './context/TempsReelContext';
+import { CategoriesProvider } from './context/CategoriesContext';
 import AccueilPage from './pages/acheteur/AccueilPage';
 import CataloguePage from './pages/acheteur/CataloguePage';
 import DetailProduitPage from './pages/acheteur/DetailProduitPage';
@@ -19,6 +20,11 @@ import DetailBoutiquePage from './pages/acheteur/DetailBoutiquePage';
 import PageContenuPage from './pages/acheteur/PageContenuPage';
 import ContactPage from './pages/acheteur/ContactPage';
 import MessagesPage from './pages/acheteur/MessagesPage';
+import ParametresComptePage from './pages/acheteur/ParametresComptePage';
+import ModerationAvisAdmin from './pages/admin/avis/ModerationAvisAdmin';
+import MotDePasseOubliePage from './pages/auth/MotDePasseOubliePage';
+import ReinitialiserMotDePassePage from './pages/auth/ReinitialiserMotDePassePage';
+import VerifierEmailPage from './pages/auth/VerifierEmailPage';
 import MessagesVendeurPage from './pages/vendeur/MessagesVendeurPage';
 import GardeConnexion from './components/acheteur/GardeConnexion';
 import RegisterPage from './pages/auth/RegisterPage';
@@ -35,7 +41,6 @@ import DetailCommandeAdmin from './pages/admin/commande/DetailCommandeAdmin';
 import ListeReclamationsAdmin from './pages/admin/reclamation/ListeReclamationsAdmin';
 import DetailReclamationAdmin from './pages/admin/reclamation/DetailReclamationAdmin';
 import ListePublicitesAdmin from './pages/admin/publicite/ListePublicitesAdmin';
-import FormulairePubliciteAdmin from './pages/admin/publicite/FormulairePubliciteAdmin';
 import GestionPagesStatiquesAdmin from './pages/admin/contenu/GestionPagesStatiquesAdmin';
 import ListeArticlesAdmin from './pages/admin/contenu/ListeArticlesAdmin';
 import EditeurArticleAdmin from './pages/admin/contenu/EditeurArticleAdmin';
@@ -83,6 +88,7 @@ export default function App() {
       <PanierProvider>
       <FavorisProvider>
       <TempsReelProvider>
+      <CategoriesProvider>
         <Routes>
         {/* ── Acheteur ───────────────────────────────────────────────────────── */}
         <Route path="/"                             element={<AccueilPage />} />
@@ -103,6 +109,9 @@ export default function App() {
         {/* ── Auth ───────────────────────────────────────────────────────── */}
         <Route path="/inscription" element={<RegisterPage />} />
         <Route path="/connexion"   element={<LoginPage />} />
+        <Route path="/mot-de-passe-oublie"                element={<MotDePasseOubliePage />} />
+        <Route path="/reinitialiser-mot-de-passe/:token"  element={<ReinitialiserMotDePassePage />} />
+        <Route path="/verifier-email/:token"              element={<VerifierEmailPage />} />
 
         {/* ── Acheteur — pages protégées ─────────────────────────────────── */}
         <Route path="/mon-compte"    element={<MonComptePage />} />
@@ -110,6 +119,7 @@ export default function App() {
         <Route path="/mes-commandes/:id" element={<GardeConnexion><DetailMaCommandePage /></GardeConnexion>} />
         <Route path="/mes-adresses"      element={<GardeConnexion><MesAdressesPage /></GardeConnexion>} />
         <Route path="/favoris"           element={<GardeConnexion><MesFavorisPage /></GardeConnexion>} />
+        <Route path="/parametres"        element={<GardeConnexion><ParametresComptePage /></GardeConnexion>} />
         <Route path="/messages"          element={<GardeConnexion><MessagesPage /></GardeConnexion>} />
         <Route path="/messages/:id"      element={<GardeConnexion><MessagesPage /></GardeConnexion>} />
         <Route path="/panier"        element={<PanierPage />} />
@@ -169,12 +179,14 @@ export default function App() {
 
         {/* Réclamations */}
         <Route path="/admin/reclamations"     element={<GardeRouteAdmin><ListeReclamationsAdmin /></GardeRouteAdmin>} />
+        <Route path="/admin/avis"             element={<GardeRouteAdmin><ModerationAvisAdmin /></GardeRouteAdmin>} />
         <Route path="/admin/reclamations/:id" element={<GardeRouteAdmin><DetailReclamationAdmin /></GardeRouteAdmin>} />
 
         {/* Publicités */}
         <Route path="/admin/publicites"          element={<GardeRouteAdmin><ListePublicitesAdmin /></GardeRouteAdmin>} />
-        <Route path="/admin/publicites/nouvelle" element={<GardeRouteAdmin><FormulairePubliciteAdmin /></GardeRouteAdmin>} />
-        <Route path="/admin/publicites/:id"      element={<GardeRouteAdmin><FormulairePubliciteAdmin /></GardeRouteAdmin>} />
+        {/* Mêmes pages : la liste ouvre le modal de création / modification selon l'URL */}
+        <Route path="/admin/publicites/nouvelle" element={<GardeRouteAdmin><ListePublicitesAdmin /></GardeRouteAdmin>} />
+        <Route path="/admin/publicites/:id"      element={<GardeRouteAdmin><ListePublicitesAdmin /></GardeRouteAdmin>} />
 
         {/* Contenu — Pages statiques */}
         <Route path="/admin/pages-statiques" element={<GardeRouteAdmin><GestionPagesStatiquesAdmin /></GardeRouteAdmin>} />
@@ -187,6 +199,7 @@ export default function App() {
         {/* ── Défaut ─────────────────────────────────────────────────────── */}
         <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+      </CategoriesProvider>
       </TempsReelProvider>
       </FavorisProvider>
       </PanierProvider>

@@ -23,7 +23,7 @@ export default function BannieresPublicitaires({ publicites, onVue, onClic }: Pr
       : 'grid-cols-1 md:grid-cols-2 md:grid-rows-2';
 
   return (
-    <section aria-label="Offres partenaires" className="bg-white py-12 sm:py-16">
+    <section aria-label="Offres partenaires" className="bg-white py-8 sm:py-12">
       <motion.div
         variants={cascade(0.12)}
         initial="cache"
@@ -39,7 +39,7 @@ export default function BannieresPublicitaires({ publicites, onVue, onClic }: Pr
               publicite={p}
               onVue={onVue}
               onClic={onClic}
-              className={`${grande ? 'md:row-span-2 h-[260px] md:h-auto' : 'h-[220px] sm:h-[260px]'} ${liste.length === 1 ? 'sm:h-[320px]' : ''}`}
+              className={`${grande ? 'md:row-span-2 h-[190px] sm:h-[220px] md:h-auto' : 'h-[170px] sm:h-[200px]'} ${liste.length === 1 ? 'sm:h-[240px]' : ''}`}
             />
           );
         })}

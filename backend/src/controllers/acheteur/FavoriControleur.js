@@ -83,7 +83,7 @@ export const ajouterFavori = async (req, res) => {
     }
 
     const [existe, total] = await Promise.all([
-      Produit.exists({ _id: produitId }),
+      Produit.exists({ _id: produitId, 'moderation.statut': { $ne: 'suspendu' } }),
       Favori.countDocuments({ utilisateur: req.user._id }),
     ]);
     if (!existe) return res.status(404).json({ success: false, message: 'Produit introuvable.' });

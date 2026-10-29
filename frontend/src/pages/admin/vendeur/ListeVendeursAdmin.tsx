@@ -30,7 +30,7 @@ export default function ListeVendeursAdmin() {
 
       {/* En-tête */}
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary">Gestion des vendeurs</h1>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Gestion des vendeurs</h1>
         <p className="text-sm text-[#74777d] mt-1">
           Validez, approuvez ou suspendez les comptes vendeurs.
         </p>

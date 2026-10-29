@@ -48,7 +48,16 @@ export function TempsReelProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!estConnecte) return;
 
-    const surConnexion = () => { setConnecte(true); rafraichirCompteurs(); };
+    let tentativesAuth = 0;
+    let minuteurAuth: ReturnType<typeof setTimeout> | null = null;
+    const surConnexion = () => { tentativesAuth = 0; setConnecte(true); rafraichirCompteurs(); };
+    /* Refus d'authentification (ex. : session renouvelée après un changement de mot de passe) :
+       Socket.IO ne retente pas seul, on réessaie quelques fois tant que la session locale existe. */
+    const surErreurConnexion = (erreur: Error) => {
+      if (erreur.message !== 'non_authentifie' || !lireSession() || tentativesAuth >= 3) return;
+      tentativesAuth += 1;
+      minuteurAuth = setTimeout(() => socket.connect(), 2000 * tentativesAuth);
+    };
     const surDeconnexion = () => setConnecte(false);
     const surMessage = () => rafraichirCompteurs();
     const surNotification = (n: Notification) => {
@@ -57,6 +66,7 @@ export function TempsReelProvider({ children }: { children: ReactNode }) {
     };
 
     socket.on('connect', surConnexion);
+    socket.on('connect_error', surErreurConnexion);
     socket.on('disconnect', surDeconnexion);
     socket.on('message:nouveau', surMessage);
     socket.on('conversation:lue_par_moi', surMessage);
@@ -65,6 +75,8 @@ export function TempsReelProvider({ children }: { children: ReactNode }) {
 
     return () => {
       socket.off('connect', surConnexion);
+      socket.off('connect_error', surErreurConnexion);
+      if (minuteurAuth) clearTimeout(minuteurAuth);
       socket.off('disconnect', surDeconnexion);
       socket.off('message:nouveau', surMessage);
       socket.off('conversation:lue_par_moi', surMessage);

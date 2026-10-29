@@ -54,8 +54,8 @@ export default function ModalAvis({ nomProduit, photo, avisExistant, onEnregistr
     <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="titre-modal-avis">
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={() => !envoi && onFermer()} />
 
-      <form onSubmit={soumettre} className="relative w-full sm:max-w-lg max-h-[92vh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl">
-        <header className="flex items-center gap-3 px-6 py-4 border-b border-gray-100">
+      <form onSubmit={soumettre} className="relative w-full sm:max-w-lg max-h-[92dvh] flex flex-col bg-white rounded-t-2xl sm:rounded-2xl shadow-2xl">
+        <header className="flex items-center gap-3 px-4 sm:px-6 py-4 border-b border-gray-100">
           {photo && <img src={photo} alt="" className="w-11 h-11 rounded-lg object-cover border border-gray-100" />}
           <div className="flex-1 min-w-0">
             <h2 id="titre-modal-avis" className="text-base font-bold text-[#011023]">{avisExistant ? 'Modifier mon avis' : 'Donner mon avis'}</h2>
@@ -66,7 +66,7 @@ export default function ModalAvis({ nomProduit, photo, avisExistant, onEnregistr
           </button>
         </header>
 
-        <div className="flex-1 overflow-y-auto px-6 py-5 space-y-5">
+        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-5">
           <div>
             <p className="text-sm font-semibold text-gray-700 mb-2">Votre note *</p>
             <SaisieNote valeur={saisie.note} onChange={(note) => setSaisie((s) => ({ ...s, note }))} />
@@ -102,7 +102,7 @@ export default function ModalAvis({ nomProduit, photo, avisExistant, onEnregistr
           {erreur && <p className="text-sm text-red-600" role="alert">{erreur}</p>}
         </div>
 
-        <footer className="flex items-center gap-2 px-6 py-4 border-t border-gray-100">
+        <footer className="flex items-center gap-2 px-4 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:pb-4 border-t border-gray-100">
           {avisExistant && onSupprimer && (
             confirmerSuppression ? (
               <button type="button" onClick={() => executer(onSupprimer)} disabled={envoi} className="mr-auto text-xs font-semibold text-red-600 hover:underline">

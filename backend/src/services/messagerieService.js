@@ -21,7 +21,7 @@ export class ErreurMessagerie extends Error {
 
 export const LONGUEUR_MAX_MESSAGE = 2000;
 
-const CHAMPS_PRODUIT = 'nom slug photoCouverture variantesPhotos prix prixPromotionnel vendeur statut';
+const CHAMPS_PRODUIT = 'nom slug photoCouverture variantesPhotos prix prixPromotionnel vendeur statut moderation';
 
 /** Instantané d'un produit pour une carte dans un message */
 const instantaneProduit = (p) => ({
@@ -81,7 +81,7 @@ export async function ouvrirConversation(acheteurId, { produitId, vendeurId }) {
   if (produitId) {
     if (!mongoose.isValidObjectId(produitId)) throw new ErreurMessagerie('Produit invalide.');
     produit = await Produit.findById(produitId).select(CHAMPS_PRODUIT).lean();
-    if (!produit) throw new ErreurMessagerie('Produit introuvable.', 404);
+    if (!produit || produit.moderation?.statut === 'suspendu') throw new ErreurMessagerie('Produit introuvable.', 404);
     vendeurId = produit.vendeur;
   }
 

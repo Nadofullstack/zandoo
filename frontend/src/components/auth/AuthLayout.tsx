@@ -7,7 +7,7 @@ interface AuthLayoutProps {
 
 export default function AuthLayout({ children }: AuthLayoutProps) {
   return (
-    <main className="min-h-screen bg-[#eef1f8] flex items-center justify-center px-4 py-6">
+    <main className="min-h-dvh bg-[#eef1f8] flex items-center justify-center px-4 py-6">
       {/* Conteneur global — largeur max réduite, centré */}
       <div className="w-full max-w-4xl flex rounded-2xl shadow-2xl overflow-hidden">
 

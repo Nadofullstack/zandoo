@@ -24,6 +24,8 @@ export default function DevenirVendeurPage() {
   const [statutExist, setStatutExist] = useState<StatutVendeurInscription | null | 'loading'>('loading');
   const [chargement, setChargement]   = useState(false);
   const [erreur, setErreur]           = useState<string | null>(null);
+  /* Ouvrir une boutique exige une adresse e-mail confirmée (contrôlé aussi côté serveur) */
+  const [emailVerifie, setEmailVerifie] = useState<boolean | undefined>(session?.emailVerifie);
 
   const [form, setForm] = useState<PayloadInscription>({
     nomEntreprise: '',
@@ -41,6 +43,7 @@ export default function DevenirVendeurPage() {
 
     // Rafraîchir la session pour avoir le flag estVendeur à jour
     rafraichirSession().then((userFrais) => {
+      if (userFrais) setEmailVerifie(userFrais.emailVerifie);
       if (userFrais?.estVendeur === true || userFrais?.role === 'vendeur') {
         navigate('/vendeur/tableau-de-bord', { replace: true });
       }
@@ -87,7 +90,7 @@ export default function DevenirVendeurPage() {
   /* ── Affichage statut demande existante ─────────────────────────────── */
   if (statutExist === 'loading') {
     return (
-      <div className="min-h-screen flex items-center justify-center">
+      <div className="min-h-dvh flex items-center justify-center">
         <Loader2 size={32} className="animate-spin text-accent" />
       </div>
     );
@@ -100,7 +103,7 @@ export default function DevenirVendeurPage() {
   /* ── Étape confirmation ─────────────────────────────────────────────── */
   if (etape === 'confirmation') {
     return (
-      <div className="min-h-screen bg-[#f4f6fb] flex items-center justify-center px-4">
+      <div className="min-h-dvh bg-[#f4f6fb] flex items-center justify-center px-4">
         <div className="bg-white rounded-2xl shadow-lg p-8 max-w-md w-full text-center">
           <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
             <CheckCircle2 size={32} className="text-green-600" />
@@ -124,7 +127,7 @@ export default function DevenirVendeurPage() {
 
   /* ── Formulaire inscription ─────────────────────────────────────────── */
   return (
-    <div className="min-h-screen bg-[#f4f6fb] px-4 py-10">
+    <div className="min-h-dvh bg-[#f4f6fb] px-4 py-10">
       <div className="max-w-xl mx-auto">
 
         {/* Retour */}
@@ -137,7 +140,7 @@ export default function DevenirVendeurPage() {
           <div className="w-14 h-14 rounded-2xl bg-accent/10 flex items-center justify-center mx-auto mb-3">
             <Store size={28} className="text-accent" />
           </div>
-          <h1 className="text-2xl font-extrabold text-primary">Commencer à vendre sur ZANDOO</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Commencer à vendre sur ZANDOO</h1>
           <p className="text-sm text-[#74777d] mt-1.5">Créez gratuitement votre boutique en quelques minutes.</p>
         </div>
 
@@ -155,6 +158,15 @@ export default function DevenirVendeurPage() {
             </div>
           ))}
         </div>
+
+        {emailVerifie === false && (
+          <div className="mb-5">
+            <Alert variant="info">
+              Pour ouvrir votre boutique, confirmez d'abord votre adresse e-mail.{' '}
+              <Link to="/parametres" className="font-semibold underline">Recevoir le lien de confirmation</Link>
+            </Alert>
+          </div>
+        )}
 
         {erreur && <div className="mb-5"><Alert variant="error">{erreur}</Alert></div>}
 
@@ -350,7 +362,7 @@ function PageStatutDemande({ statut }: { statut: StatutVendeurInscription }) {
   const Icone = conf.icone;
 
   return (
-    <div className="min-h-screen bg-[#f4f6fb] flex items-center justify-center px-4">
+    <div className="min-h-dvh bg-[#f4f6fb] flex items-center justify-center px-4">
       <div className="bg-white rounded-2xl shadow-lg p-8 max-w-md w-full text-center">
         <div className={`w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4 ${conf.cls}`}>
           <Icone size={32} />

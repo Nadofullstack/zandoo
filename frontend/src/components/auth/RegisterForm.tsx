@@ -30,7 +30,7 @@ export default function RegisterForm() {
       {/* Retour succès / erreur */}
       {isSuccess && (
         <div className="mb-3">
-          <Alert variant="success">Compte créé ! Redirection en cours…</Alert>
+          <Alert variant="success">Compte créé ! Un lien de confirmation vient d’être envoyé à votre adresse e-mail. Redirection en cours…</Alert>
         </div>
       )}
       {errors.global && (

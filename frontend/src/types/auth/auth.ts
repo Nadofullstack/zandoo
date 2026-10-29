@@ -15,6 +15,8 @@ export interface AuthUser {
   role: RoleAuth;
   /** True si l'utilisateur possède aussi une boutique approuvée (double rôle acheteur + vendeur) */
   estVendeur?: boolean;
+  /** Adresse e-mail confirmée (obligatoire pour ouvrir une boutique) */
+  emailVerifie?: boolean;
 }
 
 export interface AuthResponse {

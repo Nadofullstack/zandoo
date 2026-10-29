@@ -18,7 +18,7 @@ export default function GestionCategoriesAdmin() {
 
       {/* En-tête */}
       <div className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary">Catégories</h1>
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Catégories</h1>
         <p className="text-sm text-[#74777d] mt-1">
           {toutes.length > 0
             ? `${toutes.length} catégorie${toutes.length > 1 ? 's' : ''} — gérées par les vendeurs.`

@@ -10,6 +10,15 @@ export const soumettreInscription = async (req, res) => {
   try {
     const userId = req.user._id;
 
+    /* Une boutique engage l'identité du compte : l'adresse e-mail doit être confirmée */
+    if (!req.user.isVerified) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NON_VERIFIE',
+        message: 'Confirmez votre adresse e-mail avant d’ouvrir votre boutique. Un lien vous a été envoyé ; vous pouvez en demander un nouveau depuis « Mon compte ».',
+      });
+    }
+
     /* Vérifier qu'il n'a pas déjà une demande */
     const demandeExistante = await Vendeur.findOne({ utilisateur: userId });
     if (demandeExistante) {

@@ -16,6 +16,8 @@ export interface Livreur {
   telephone: string | null;
   statut: StatutLivreur;
   profilComplete: boolean;
+  /** Boutique du vendeur qui a créé ce livreur (populée par l'API admin) */
+  creerPar?: { _id: string; nomEntreprise: string } | null;
   historiqueStatut?: HistoriqueStatut[];
   createdAt: string;
   updatedAt: string;

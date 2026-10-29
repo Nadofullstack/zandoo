@@ -42,6 +42,8 @@ export interface Produit {
   variantes: VarianteProduit[];
   attributs: AttributProduit[];
   statut: StatutProduit;
+  /** Modération par l'administration (indépendante du stock) */
+  moderation?: ModerationProduit;
   motifRejet?: string;
   notesAdmin?: string;
   historiqueStatut?: HistoriqueStatutProduit[];
@@ -72,6 +74,15 @@ export interface StatistiquesProduits {
   enRupture: number;
   faible: number;
   total: number;
+  suspendus?: number;
+}
+
+export type StatutModeration = 'actif' | 'suspendu';
+
+export interface ModerationProduit {
+  statut: StatutModeration;
+  motif?: string;
+  modifieAt?: string | null;
 }
 
 export interface ReponseListeProduits {

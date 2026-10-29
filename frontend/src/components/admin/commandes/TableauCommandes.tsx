@@ -25,7 +25,34 @@ export default function TableauCommandes({ commandes }: TableauCommandesProps) {
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border border-gray-200">
+      {/* Mobile : cartes (toute la ligne ouvre le détail) */}
+      <ul className="md:hidden space-y-3" aria-label="Liste des commandes">
+        {commandes.map((commande) => (
+          <li key={commande._id}>
+            <button
+              type="button"
+              onClick={() => setCommandeIdSelectionnee(commande._id)}
+              className="w-full text-left rounded-xl border border-gray-200 bg-white p-3.5 active:bg-gray-50 transition-colors"
+              aria-label={`Voir la commande ${commande.numero}`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-mono text-xs font-semibold text-primary bg-gray-100 px-2 py-0.5 rounded">{commande.numero}</span>
+                <BadgeStatutCommande statut={commande.statut} />
+              </div>
+              <p className="font-medium text-primary text-sm mt-2 truncate">{commande.acheteur?.fullName ?? '—'}</p>
+              <div className="flex items-center justify-between gap-2 mt-1.5 text-xs text-[#74777d]">
+                <span>
+                  {new Date(commande.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                  {' · '}{commande.lignes.length} article{commande.lignes.length > 1 ? 's' : ''}
+                </span>
+                <span className="font-semibold text-primary text-sm whitespace-nowrap">{commande.total.toLocaleString('fr-FR')} {commande.devise}</span>
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden md:block overflow-x-auto rounded-xl border border-gray-200">
         <table className="w-full text-sm" aria-label="Liste des commandes">
           <thead className="bg-gray-50 border-b border-gray-200">
             <tr>

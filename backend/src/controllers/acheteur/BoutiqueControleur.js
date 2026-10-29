@@ -1,6 +1,6 @@
 import mongoose from 'mongoose';
 import Vendeur from '../../models/Vendeur.js';
-import Produit from '../../models/Produit.js';
+import Produit, { FILTRE_PRODUIT_PUBLIC } from '../../models/Produit.js';
 import Avis from '../../models/Avis.js';
 import Categorie from '../../models/Categorie.js';
 import { versAvisPublic } from '../../services/avisService.js';
@@ -16,7 +16,6 @@ import { versAvisPublic } from '../../services/avisService.js';
  * ni document administratif n'est exposé.
  */
 
-const STATUTS_DISPONIBLES = ['en_stock', 'faible'];
 
 const CHAMPS_CARTE_PRODUIT =
   'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis';
@@ -57,7 +56,7 @@ const etapesStatistiques = [
       from: Produit.collection.name,
       let: { v: '$_id' },
       pipeline: [
-        { $match: { $expr: { $eq: ['$vendeur', '$$v'] }, statut: { $in: STATUTS_DISPONIBLES } } },
+        { $match: { $expr: { $eq: ['$vendeur', '$$v'] }, ...FILTRE_PRODUIT_PUBLIC } },
         { $sort: { createdAt: -1 } },
         { $project: { photoCouverture: 1 } },
       ],
@@ -162,7 +161,7 @@ export const getBoutique = async (req, res) => {
 
     const [stats, categories, avisStats] = await Promise.all([
       Produit.aggregate([
-        { $match: { vendeur: boutique._id, statut: { $in: STATUTS_DISPONIBLES } } },
+        { $match: { vendeur: boutique._id, ...FILTRE_PRODUIT_PUBLIC } },
         {
           $group: {
             _id: null,
@@ -172,7 +171,7 @@ export const getBoutique = async (req, res) => {
         },
       ]),
       Produit.aggregate([
-        { $match: { vendeur: boutique._id, statut: { $in: STATUTS_DISPONIBLES } } },
+        { $match: { vendeur: boutique._id, ...FILTRE_PRODUIT_PUBLIC } },
         { $group: { _id: '$categorie', nombre: { $sum: 1 } } },
         { $lookup: { from: Categorie.collection.name, localField: '_id', foreignField: '_id', as: 'categorie' } },
         { $unwind: '$categorie' },
@@ -236,7 +235,7 @@ export const getProduitsBoutique = async (req, res) => {
     const page   = Math.max(1, Number(req.query.page) || 1);
     const limite = Math.min(48, Math.max(1, Number(req.query.limite) || 20));
 
-    const filtre = { vendeur: boutique._id, statut: { $in: STATUTS_DISPONIBLES } };
+    const filtre = { vendeur: boutique._id, ...FILTRE_PRODUIT_PUBLIC };
     if (mongoose.isValidObjectId(req.query.categorie)) filtre.categorie = req.query.categorie;
     const recherche = String(req.query.recherche ?? '').trim().slice(0, 80);
     if (recherche) filtre.nom = new RegExp(echapperRegex(recherche), 'i');

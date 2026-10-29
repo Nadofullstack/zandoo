@@ -902,3 +902,85 @@ export async function envoyerMessageContact({ nom, email, telephone, sujet, mess
     html: htmlEnveloppe({ titre: 'Message reçu', sousTitre: 'Service client ZANDOO', corps: corpsAccuse, anneeCourante: new Date().getFullYear() }),
   }).catch((err) => console.error('Accusé de réception contact:', err.message));
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Sécurité du compte : vérification d'e-mail, réinitialisation, alertes
+───────────────────────────────────────────────────────────────────────────── */
+
+/** Bouton d'action commun aux e-mails de compte */
+const boutonEmail = (lien, libelle) => `
+  <table cellpadding="0" cellspacing="0" style="margin:24px 0;">
+    <tr><td style="background:#FC7701;border-radius:10px;">
+      <a href="${safeUrl(lien)}" style="display:inline-block;padding:14px 28px;color:#ffffff;font-weight:700;font-size:15px;text-decoration:none;">${escapeHtml(libelle)}</a>
+    </td></tr>
+  </table>
+  <p style="color:#9ca3af;font-size:12px;line-height:1.5;margin:0;">
+    Si le bouton ne fonctionne pas, copiez ce lien dans votre navigateur :<br>
+    <span style="color:#6b7280;word-break:break-all;">${escapeHtml(lien)}</span>
+  </p>`;
+
+const envoyerEmailCompte = ({ email, sujet, titre, sousTitre, corps }) =>
+  transporter.sendMail({
+    from: EXPEDITEUR,
+    to: email,
+    subject: `[ZANDOO] ${sujet}`,
+    html: htmlEnveloppe({ titre, sousTitre, corps, anneeCourante: new Date().getFullYear() }),
+  });
+
+/** Lien de confirmation de l'adresse e-mail (valable 24 h). */
+export function envoyerEmailVerification({ email, nom, lien }) {
+  return envoyerEmailCompte({
+    email,
+    sujet: 'Confirmez votre adresse e-mail',
+    titre: 'Confirmez votre adresse',
+    sousTitre: 'Sécurité du compte',
+    corps: `
+      <h2 style="color:#011023;font-size:20px;font-weight:700;margin:0 0 12px;">Bienvenue sur ZANDOO, ${escapeHtml(nom)} !</h2>
+      <p style="color:#4b5563;font-size:15px;line-height:1.6;margin:0;">
+        Confirmez votre adresse e-mail pour sécuriser votre compte. C'est aussi indispensable pour ouvrir votre boutique.
+      </p>
+      ${boutonEmail(lien, 'Confirmer mon adresse')}
+      <p style="color:#9ca3af;font-size:12px;margin:16px 0 0;">Ce lien expire dans 24 heures. Vous n'êtes pas à l'origine de cette inscription ? Ignorez ce message.</p>`,
+  });
+}
+
+/** Lien de réinitialisation du mot de passe (valable 30 min, usage unique). */
+export function envoyerEmailReinitialisation({ email, nom, lien }) {
+  return envoyerEmailCompte({
+    email,
+    sujet: 'Réinitialisation de votre mot de passe',
+    titre: 'Réinitialiser le mot de passe',
+    sousTitre: 'Sécurité du compte',
+    corps: `
+      <h2 style="color:#011023;font-size:20px;font-weight:700;margin:0 0 12px;">Bonjour ${escapeHtml(nom)},</h2>
+      <p style="color:#4b5563;font-size:15px;line-height:1.6;margin:0;">
+        Nous avons reçu une demande de réinitialisation du mot de passe de votre compte ZANDOO.
+      </p>
+      ${boutonEmail(lien, 'Choisir un nouveau mot de passe')}
+      <p style="color:#9ca3af;font-size:12px;margin:16px 0 0;">
+        Ce lien expire dans 30 minutes et ne peut servir qu'une fois.
+        Vous n'avez rien demandé ? Ignorez ce message : votre mot de passe reste inchangé.
+      </p>`,
+  });
+}
+
+/** Alerte après un changement de mot de passe (détection d'une prise de contrôle). */
+export function envoyerAlerteMotDePasse({ email, nom, lienReinitialisation }) {
+  const date = new Date().toLocaleString('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+  return envoyerEmailCompte({
+    email,
+    sujet: 'Votre mot de passe a été modifié',
+    titre: 'Mot de passe modifié',
+    sousTitre: 'Alerte de sécurité',
+    corps: `
+      <h2 style="color:#011023;font-size:20px;font-weight:700;margin:0 0 12px;">🔒 Mot de passe modifié</h2>
+      <p style="color:#4b5563;font-size:15px;line-height:1.6;margin:0 0 12px;">
+        Bonjour ${escapeHtml(nom)}, le mot de passe de votre compte ZANDOO a été modifié le <strong>${escapeHtml(date)}</strong>.
+        Par sécurité, tous vos autres appareils ont été déconnectés.
+      </p>
+      <p style="color:#b91c1c;font-size:14px;line-height:1.6;margin:0;">
+        <strong>Ce n'était pas vous ?</strong> Réinitialisez immédiatement votre mot de passe :
+      </p>
+      ${boutonEmail(lienReinitialisation, 'Sécuriser mon compte')}`,
+  });
+}

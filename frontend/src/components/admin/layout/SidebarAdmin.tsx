@@ -2,6 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Store, LayoutDashboard, Package, Tag, Users,
   ShoppingCart, MessageSquare, Megaphone, FileText, BookOpen, Truck, LogOut,
+  Star,
 } from 'lucide-react';
 import logo from '../../../assets/logo.jpg';
 import { lireSession, logoutUser, supprimerSession } from '../../../services/auth/authService';
@@ -27,6 +28,7 @@ const LIENS_NAV: LienNav[] = [
   { vers: '/admin/categories',      libelle: 'Catégories',      icone: Tag              },
   { vers: '/admin/commandes',       libelle: 'Commandes',       icone: ShoppingCart     },
   { vers: '/admin/reclamations',    libelle: 'Réclamations',    icone: MessageSquare    },
+  { vers: '/admin/avis',            libelle: 'Avis clients',    icone: Star             },
   { vers: '/admin/publicites',      libelle: 'Publicités',      icone: Megaphone        },
   { vers: '/admin/pages-statiques', libelle: 'Pages statiques', icone: FileText         },
   { vers: '/admin/articles',        libelle: 'Blog',            icone: BookOpen         },
@@ -70,7 +72,7 @@ export default function SidebarAdmin({ ouvert = false, fermer }: SidebarAdminPro
           'fixed top-0 left-0 h-full z-40 w-64 bg-primary flex flex-col',
           'transition-transform duration-300 ease-in-out',
           // Desktop : toujours visible, position statique dans le flux
-          'lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:shrink-0',
+          'lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:shrink-0',
           // Mobile/tablette : drawer
           ouvert ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
         ].join(' ')}

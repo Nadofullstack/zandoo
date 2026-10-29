@@ -41,13 +41,13 @@ export default function ListeArticlesAdmin() {
 
   return (
     <DispositionAdmin>
-      <header className="mb-6 flex items-start justify-between gap-4">
+      <header className="mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-extrabold text-primary">Blog & Actualités</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Blog & Actualités</h1>
           <p className="text-sm text-[#74777d] mt-1">Publiez et gérez les articles de la plateforme.</p>
         </div>
         <Link to="/admin/articles/nouveau"
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors shrink-0">
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors shrink-0">
           <Plus size={16} /> Nouvel article
         </Link>
       </header>
@@ -88,7 +88,38 @@ export default function ListeArticlesAdmin() {
           ) : articles.length === 0 ? (
             <p className="text-center py-16 text-[#74777d] text-sm">Aucun article trouvé.</p>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-gray-200">
+            <>
+            {/* Mobile et tablette : cartes */}
+            <ul className="lg:hidden grid gap-3 md:grid-cols-2" aria-label="Liste des articles">
+              {articles.map((art) => (
+                <li key={art._id} className="rounded-xl border border-gray-200 bg-white p-3.5 flex flex-col">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="font-semibold text-primary text-sm line-clamp-2">{art.titre}</p>
+                    <span className={`shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${BADGE_STATUT[art.statut]}`}>
+                      {LABEL_STATUT[art.statut]}
+                    </span>
+                  </div>
+                  {art.resume && <p className="text-xs text-[#74777d] line-clamp-2 mt-1">{art.resume}</p>}
+                  <p className="text-xs text-[#74777d] mt-2">
+                    {LABEL_CAT[art.categorieEditoriale]} · {art.auteur?.fullName ?? '—'} · {art.vues.toLocaleString('fr-FR')} vues
+                  </p>
+                  <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-gray-100">
+                    <span className="text-xs text-[#74777d]">
+                      {new Date(art.publieAt ?? art.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    </span>
+                    <div className="flex items-center">
+                      {chargementAction ? <Loader2 size={17} className="animate-spin text-accent" /> : <>
+                        <Link to={`/admin/articles/${art._id}`} aria-label={`Modifier ${art.titre}`}
+                          className="p-2 rounded-lg text-primary hover:bg-primary/10"><PenLine size={17} /></Link>
+                        <button onClick={() => setModalSuppr({ ouvert: true, article: art })} aria-label={`Supprimer ${art.titre}`}
+                          className="p-2 rounded-lg text-red-500 hover:bg-red-50"><Trash2 size={17} /></button>
+                      </>}
+                    </div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <div className="hidden lg:block overflow-x-auto rounded-xl border border-gray-200">
               <table className="w-full text-sm" aria-label="Liste des articles">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
@@ -136,6 +167,7 @@ export default function ListeArticlesAdmin() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {pagination && !chargement && (

@@ -158,6 +158,18 @@ const produitSchema = new mongoose.Schema(
       default: '',
     },
 
+    /**
+     * Modération par l'administration — indépendante du stock (`statut`) :
+     * un produit suspendu disparaît de toutes les pages publiques et ne peut
+     * plus être acheté, quel que soit son stock. Seul l'admin peut le réactiver.
+     */
+    moderation: {
+      statut:   { type: String, enum: ['actif', 'suspendu'], default: 'actif' },
+      motif:    { type: String, trim: true, maxlength: 500, default: '' },
+      par:      { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+      modifieAt: { type: Date, default: null },
+    },
+
     /* Avis clients — valeurs dénormalisées, maintenues par services/avisService.js */
     noteMoyenne: { type: Number, min: 0, max: 5, default: 0 },
     nombreAvis:  { type: Number, min: 0, default: 0 },
@@ -183,6 +195,20 @@ produitSchema.index({ categorie: 1, statut: 1 });
 produitSchema.index({ vendeur: 1, statut: 1 });
 // produitSchema.index({ slug: 1 });
 // produitSchema.index({ reference: 1 });
+
+produitSchema.index({ 'moderation.statut': 1 });
+
+/**
+ * Filtre des produits visibles par le public : en stock (ou stock faible) et non suspendus.
+ * `$ne` inclut les produits créés avant le champ `moderation` (champ absent = actif).
+ */
+export const FILTRE_PRODUIT_PUBLIC = Object.freeze({
+  statut: { $in: ['en_stock', 'faible'] },
+  'moderation.statut': { $ne: 'suspendu' },
+});
+
+/** Produit suspendu par l'administration */
+export const estSuspendu = (produit) => produit?.moderation?.statut === 'suspendu';
 
 const Produit = mongoose.model('Produit', produitSchema);
 export default Produit;

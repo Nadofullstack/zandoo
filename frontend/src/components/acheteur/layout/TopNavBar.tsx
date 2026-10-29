@@ -1,13 +1,14 @@
 import { useState, useEffect } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Search, ShoppingCart, User, Menu, X, Heart, Flame, MessagesSquare } from 'lucide-react';
+import { Search, ShoppingCart, User, Menu, X, Heart, Flame, MessagesSquare, LayoutGrid, ChevronDown } from 'lucide-react';
 import logozandoo from '../../../assets/logozandoo.png';
 import { lireSession, rafraichirSession } from '../../../services/auth/authService';
 import { useNombreArticlesPanier } from '../../../context/PanierContext';
 import { useFavoris } from '../../../context/FavorisContext';
 import { useTempsReel } from '../../../context/TempsReelContext';
 import ClocheNotifications from '../../notifications/ClocheNotifications';
+import { useCategories } from '../../../context/CategoriesContext';
 
 const LIENS_NAV = [
   { vers: '/catalogue',  libelle: 'Catalogue',  icone: null },
@@ -26,6 +27,7 @@ export default function TopNavBar() {
   const nombreArticles = useNombreArticlesPanier();
   const { nombre: nombreFavoris } = useFavoris();
   const { messagesNonLus } = useTempsReel();
+  const { ouvrirPanneau, precharger } = useCategories();
 
   /* Rafraîchir la session au montage */
   useEffect(() => {
@@ -55,7 +57,7 @@ export default function TopNavBar() {
           : 'bg-[#011023] py-4'
       }`}
     >
-      <div className="max-w-[1280px] mx-auto px-6 lg:px-10 flex items-center justify-between gap-4">
+      <div className="max-w-[1280px] mx-auto px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-4">
 
         {/* ── Logo ─────────────────────────────────────── */}
         <Link to="/" className="flex items-center shrink-0">
@@ -69,6 +71,19 @@ export default function TopNavBar() {
 
         {/* ── Navigation desktop ───────────────────────── */}
         <nav className="hidden lg:flex items-center gap-1" aria-label="Navigation principale">
+          {/* Panneau « Toutes les catégories » — données préchargées dès le survol */}
+          <button
+            type="button"
+            onClick={() => ouvrirPanneau()}
+            onMouseEnter={precharger}
+            onFocus={precharger}
+            aria-haspopup="dialog"
+            className="group flex items-center gap-2 mr-1 pl-3 pr-2.5 py-2 rounded-full bg-white/10 hover:bg-[#FC7701] text-sm font-semibold text-white transition-colors"
+          >
+            <LayoutGrid size={16} aria-hidden="true" />
+            Catégories
+            <ChevronDown size={14} className="text-white/60 group-hover:text-white transition-colors" aria-hidden="true" />
+          </button>
           {LIENS_NAV.map((l) => (
             <NavLink
               key={l.vers}
@@ -196,7 +211,7 @@ export default function TopNavBar() {
       {/* ── Menu mobile déroulant ─────────────────────── */}
       {menuOuvert && (
         <div className="lg:hidden border-t border-white/10 bg-[#011023]">
-          <div className="max-w-[1280px] mx-auto px-6 py-4 flex flex-col gap-1">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-4 flex flex-col gap-1 max-h-[calc(100dvh-4rem)] overflow-y-auto">
 
             {/* Barre de recherche mobile */}
             <form onSubmit={soumettreRecherche} className="flex items-center bg-white/10 border border-white/20 rounded-full px-4 py-2 gap-2 mb-2">
@@ -210,6 +225,14 @@ export default function TopNavBar() {
               />
             </form>
 
+            <button
+              type="button"
+              onClick={() => { setMenuOuvert(false); ouvrirPanneau(); }}
+              className="flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-semibold text-white hover:bg-white/10 transition-all text-left"
+            >
+              <LayoutGrid size={15} className="text-[#FC7701]" aria-hidden="true" />
+              Toutes les catégories
+            </button>
             {LIENS_NAV.map((l) => (
               <Link
                 key={l.vers}

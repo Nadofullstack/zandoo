@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Package, PackageX, PackageCheck, AlertTriangle, Plus, Search, Pencil, Trash2, ChevronDown, Loader2 } from 'lucide-react';
+import { Package, PackageX, PackageCheck, AlertTriangle, Plus, Search, Pencil, Trash2, ChevronDown, Loader2, ShieldAlert } from 'lucide-react';
 import DispositionVendeur from '../../components/vendeur/layout/DispositionVendeur';
 import Alert from '../../components/ui/Alert';
 import ModalCreationProduit from '../../components/vendeur/produits/ModalCreationProduit';
@@ -135,7 +135,31 @@ export default function MesProduitsPage() {
               </button>
             </div>
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-gray-200">
+            <>
+            {produits.some((p) => p.moderation?.statut === 'suspendu') && (
+              <div className="mb-4 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800" role="status">
+                <ShieldAlert size={18} className="shrink-0 mt-0.5" />
+                <p>
+                  Certains de vos produits ont été <strong>suspendus par l'équipe ZANDOO</strong> : ils ne sont plus visibles ni achetables.
+                  Corrigez-les selon le motif indiqué, puis contactez-nous via la page <a href="/contact" className="font-semibold underline">Contact</a> pour demander leur réactivation.
+                </p>
+              </div>
+            )}
+            {/* Mobile et tablette : cartes */}
+            <ul className="lg:hidden grid gap-3 md:grid-cols-2" aria-label="Liste des produits">
+              {produits.map((p) => (
+                <LigneProduit
+                  key={p._id}
+                  carte
+                  produit={p}
+                  onModifier={() => ouvrir(p._id)}
+                  onSupprimer={() => setConfirmerSuppId(p._id)}
+                  onMajStock={mettreAJourStockProduit}
+                  onChangerStatut={changerStatutProduit}
+                />
+              ))}
+            </ul>
+            <div className="hidden lg:block overflow-x-auto rounded-xl border border-gray-200">
               <table className="w-full text-sm" aria-label="Liste des produits">
                 <thead className="bg-gray-50 border-b border-gray-200">
                   <tr>
@@ -161,13 +185,14 @@ export default function MesProduitsPage() {
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {/* Pagination */}
           {pagination && pagination.totalPages > 1 && !chargement && (
             <div className="flex items-center justify-between pt-4 mt-4 border-t border-gray-100 text-sm text-[#74777d]">
               <p>{pagination.total} produit{pagination.total > 1 ? 's' : ''}</p>
-              <div className="flex gap-1">
+              <div className="flex gap-1 flex-wrap justify-end">
                 {Array.from({ length: pagination.totalPages }, (_, i) => i + 1).map((p) => (
                   <button
                     key={p}
@@ -245,9 +270,11 @@ interface LigneProduitProps {
   onSupprimer: () => void;
   onMajStock: (id: string, qte: number) => Promise<void>;
   onChangerStatut: (id: string, statut: 'en_stock' | 'faible' | 'en_rupture') => Promise<void>;
+  /** true : rendu en carte (mobile / tablette), sinon ligne de tableau */
+  carte?: boolean;
 }
 
-function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerStatut }: LigneProduitProps) {
+function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerStatut, carte = false }: LigneProduitProps) {
   const [editStock, setEditStock] = useState(false);
   const [stockVal, setStockVal] = useState(String(produit.quantiteDisponible));
   const [saving, setSaving] = useState(false);
@@ -267,116 +294,163 @@ function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerS
     setChangingStatut(false);
   };
 
+  const suspendu = produit.moderation?.statut === 'suspendu';
+
+  const vignette = (
+    <div className="w-10 h-10 rounded-lg bg-gray-100 overflow-hidden flex-shrink-0 flex items-center justify-center">
+      {produit.photoCouverture
+        ? <img src={produit.photoCouverture} alt={produit.nom} className="w-full h-full object-cover" />
+        : <Package size={18} className="text-gray-300" />
+      }
+    </div>
+  );
+
+  const infoModeration = suspendu && (
+    <p className="text-xs text-red-700 mt-0.5 sm:max-w-[260px]" title={produit.moderation?.motif}>
+      <span className="font-semibold">Suspendu par ZANDOO</span>
+      {produit.moderation?.motif && <span className="block truncate">Motif : {produit.moderation.motif}</span>}
+    </p>
+  );
+
+  const prix = (
+    <>
+      {produit.prix.toLocaleString('fr-FR')} FCFA
+      {produit.prixPromotionnel && (
+        <span className="ml-1.5 text-xs text-accent font-semibold">
+          → {produit.prixPromotionnel.toLocaleString('fr-FR')}
+        </span>
+      )}
+    </>
+  );
+
+  const stock = editStock ? (
+    <div className="flex items-center gap-1.5">
+      <input
+        type="number" min={0} value={stockVal}
+        onChange={(e) => setStockVal(e.target.value)}
+        aria-label={`Stock de ${produit.nom}`}
+        className="w-20 px-2 py-1.5 border border-accent rounded-lg text-xs text-primary focus:outline-none"
+        autoFocus
+        onKeyDown={(e) => { if (e.key === 'Enter') sauvegarderStock(); if (e.key === 'Escape') setEditStock(false); }}
+      />
+      {saving
+        ? <Loader2 size={13} className="animate-spin text-accent" />
+        : <button onClick={sauvegarderStock} className="px-2 py-1.5 text-xs font-semibold text-accent hover:underline">OK</button>
+      }
+    </div>
+  ) : (
+    <button
+      onClick={() => { setStockVal(String(produit.quantiteDisponible)); setEditStock(true); }}
+      className="text-sm text-primary hover:text-accent hover:underline transition-colors py-1"
+      title="Cliquer pour modifier le stock"
+    >
+      {produit.quantiteDisponible}
+    </button>
+  );
+
+  /* Sur mobile, les icônes sont plus grandes (cible tactile ≥ 40 px) */
+  const btn = carte ? 'p-2.5' : 'p-1.5';
+  const taille = carte ? 17 : 15;
+  const actions = changingStatut ? (
+    <Loader2 size={taille} className="animate-spin text-accent" />
+  ) : (
+    <>
+      {/* Marquer en stock */}
+      {produit.statut !== 'en_stock' && (
+        <button
+          onClick={() => handleChangerStatut('en_stock')}
+          title="Marquer en stock"
+          aria-label="Marquer en stock"
+          className={`${btn} rounded-lg text-green-600 hover:bg-green-50 transition-colors`}
+        >
+          <PackageCheck size={taille} />
+        </button>
+      )}
+      {/* Marquer stock faible */}
+      {produit.statut !== 'faible' && (
+        <button
+          onClick={() => handleChangerStatut('faible')}
+          title="Marquer stock faible"
+          aria-label="Marquer stock faible"
+          className={`${btn} rounded-lg text-yellow-500 hover:bg-yellow-50 transition-colors`}
+        >
+          <AlertTriangle size={taille} />
+        </button>
+      )}
+      {/* Marquer en rupture */}
+      {produit.statut !== 'en_rupture' && (
+        <button
+          onClick={() => handleChangerStatut('en_rupture')}
+          title="Marquer en rupture"
+          aria-label="Marquer en rupture"
+          className={`${btn} rounded-lg text-orange-500 hover:bg-orange-50 transition-colors`}
+        >
+          <PackageX size={taille} />
+        </button>
+      )}
+      {/* Modifier */}
+      <button
+        onClick={onModifier}
+        className={`${btn} rounded-lg text-primary hover:bg-primary/10 transition-colors`}
+        title="Modifier"
+        aria-label={`Modifier ${produit.nom}`}
+      >
+        <Pencil size={taille} />
+      </button>
+      {/* Supprimer */}
+      <button
+        onClick={onSupprimer}
+        className={`${btn} rounded-lg text-red-500 hover:bg-red-50 transition-colors`}
+        title="Supprimer"
+        aria-label={`Supprimer ${produit.nom}`}
+      >
+        <Trash2 size={taille} />
+      </button>
+    </>
+  );
+
+  if (carte) {
+    return (
+      <li className={`rounded-xl border p-3.5 ${suspendu ? 'border-red-200 bg-red-50/40' : 'border-gray-200 bg-white'}`}>
+        <div className="flex items-start gap-3">
+          {vignette}
+          <div className="flex-1 min-w-0">
+            <p className="font-semibold text-primary text-sm line-clamp-2">{produit.nom}</p>
+            <p className="font-mono text-[11px] text-[#74777d] truncate">{produit.reference}</p>
+            {infoModeration}
+          </div>
+          <BadgeStock statut={produit.statut} />
+        </div>
+        <div className="flex items-center justify-between gap-3 mt-3 text-sm">
+          <p className="font-semibold text-primary">{prix}</p>
+          <div className="flex items-center gap-1.5 text-xs text-[#74777d]">Stock : {stock}</div>
+        </div>
+        <div className="flex items-center justify-end gap-1 mt-2 pt-2 border-t border-gray-100">
+          {actions}
+        </div>
+      </li>
+    );
+  }
+
   return (
-    <tr className="hover:bg-gray-50/60 transition-colors">
+    <tr className={`transition-colors ${suspendu ? 'bg-red-50/40 hover:bg-red-50/70' : 'hover:bg-gray-50/60'}`}>
       <td className="px-4 py-3.5">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-gray-100 overflow-hidden flex-shrink-0">
-            {produit.photoCouverture
-              ? <img src={produit.photoCouverture} alt={produit.nom} className="w-full h-full object-cover" />
-              : <Package size={18} className="m-auto mt-2 text-gray-300" />
-            }
+          {vignette}
+          <div className="min-w-0">
+            <p className="font-semibold text-primary truncate max-w-[200px]">{produit.nom}</p>
+            {infoModeration}
           </div>
-          <p className="font-semibold text-primary truncate max-w-[160px]">{produit.nom}</p>
         </div>
       </td>
       <td className="px-4 py-3.5 font-mono text-xs text-[#74777d]">{produit.reference}</td>
-      <td className="px-4 py-3.5 font-semibold text-primary whitespace-nowrap">
-        {produit.prix.toLocaleString('fr-FR')} FCFA
-        {produit.prixPromotionnel && (
-          <span className="ml-1.5 text-xs text-accent font-semibold">
-            → {produit.prixPromotionnel.toLocaleString('fr-FR')}
-          </span>
-        )}
-      </td>
-      <td className="px-4 py-3.5">
-        {editStock ? (
-          <div className="flex items-center gap-1.5">
-            <input
-              type="number" min={0} value={stockVal}
-              onChange={(e) => setStockVal(e.target.value)}
-              className="w-16 px-2 py-1 border border-accent rounded-lg text-xs text-primary focus:outline-none"
-              autoFocus
-              onKeyDown={(e) => { if (e.key === 'Enter') sauvegarderStock(); if (e.key === 'Escape') setEditStock(false); }}
-            />
-            {saving
-              ? <Loader2 size={13} className="animate-spin text-accent" />
-              : <button onClick={sauvegarderStock} className="text-xs font-semibold text-accent hover:underline">OK</button>
-            }
-          </div>
-        ) : (
-          <button
-            onClick={() => { setStockVal(String(produit.quantiteDisponible)); setEditStock(true); }}
-            className="text-sm text-primary hover:text-accent hover:underline transition-colors"
-            title="Cliquer pour modifier le stock"
-          >
-            {produit.quantiteDisponible}
-          </button>
-        )}
-      </td>
+      <td className="px-4 py-3.5 font-semibold text-primary whitespace-nowrap">{prix}</td>
+      <td className="px-4 py-3.5">{stock}</td>
       <td className="px-4 py-3.5">
         <BadgeStock statut={produit.statut} />
       </td>
       <td className="px-4 py-3.5">
-        <div className="flex items-center justify-end gap-1">
-          {changingStatut ? (
-            <Loader2 size={15} className="animate-spin text-accent" />
-          ) : (
-            <>
-              {/* Marquer en stock */}
-              {produit.statut !== 'en_stock' && (
-                <button
-                  onClick={() => handleChangerStatut('en_stock')}
-                  title="Marquer en stock"
-                  aria-label="Marquer en stock"
-                  className="p-1.5 rounded-lg text-green-600 hover:bg-green-50 transition-colors"
-                >
-                  <PackageCheck size={15} />
-                </button>
-              )}
-              {/* Marquer stock faible */}
-              {produit.statut !== 'faible' && (
-                <button
-                  onClick={() => handleChangerStatut('faible')}
-                  title="Marquer stock faible"
-                  aria-label="Marquer stock faible"
-                  className="p-1.5 rounded-lg text-yellow-500 hover:bg-yellow-50 transition-colors"
-                >
-                  <AlertTriangle size={15} />
-                </button>
-              )}
-              {/* Marquer en rupture */}
-              {produit.statut !== 'en_rupture' && (
-                <button
-                  onClick={() => handleChangerStatut('en_rupture')}
-                  title="Marquer en rupture"
-                  aria-label="Marquer en rupture"
-                  className="p-1.5 rounded-lg text-orange-500 hover:bg-orange-50 transition-colors"
-                >
-                  <PackageX size={15} />
-                </button>
-              )}
-              {/* Modifier */}
-              <button
-                onClick={onModifier}
-                className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-colors"
-                title="Modifier"
-                aria-label={`Modifier ${produit.nom}`}
-              >
-                <Pencil size={15} />
-              </button>
-              {/* Supprimer */}
-              <button
-                onClick={onSupprimer}
-                className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors"
-                title="Supprimer"
-                aria-label={`Supprimer ${produit.nom}`}
-              >
-                <Trash2 size={15} />
-              </button>
-            </>
-          )}
-        </div>
+        <div className="flex items-center justify-end gap-1">{actions}</div>
       </td>
     </tr>
   );

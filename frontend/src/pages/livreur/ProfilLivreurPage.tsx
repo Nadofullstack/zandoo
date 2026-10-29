@@ -93,7 +93,7 @@ export default function ProfilLivreurPage() {
 
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-primary">Mon profil</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Mon profil</h1>
           <p className="text-sm text-[#74777d] mt-1">Vos informations personnelles et véhicule</p>
         </div>
         {!enEdition && profil && (
@@ -175,7 +175,7 @@ export default function ProfilLivreurPage() {
               {/* Véhicule */}
               <div>
                 <label className="block text-xs font-semibold text-[#74777d] mb-2">Type de véhicule *</label>
-                <div className="grid grid-cols-5 gap-2">
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {VEHICULES.map(({ valeur, libelle, emoji }) => (
                     <button key={valeur} type="button" onClick={() => setForm((p) => ({ ...p, typeVehicule: valeur }))}
                       className={[

@@ -1,4 +1,4 @@
-import Produit from '../../models/Produit.js';
+import Produit, { FILTRE_PRODUIT_PUBLIC } from '../../models/Produit.js';
 import Categorie from '../../models/Categorie.js';
 import mongoose from 'mongoose';
 import { getMeilleuresPromotions, getPromotionsPaginees, getPublicitesAccueil } from '../../services/vitrineService.js';
@@ -22,7 +22,7 @@ export const getAccueil = async (_req, res) => {
         .lean(),
 
       /* Nouveautés : produits en stock et faible stock, les plus récents */
-      Produit.find({ statut: { $in: ['en_stock', 'faible'] } })
+      Produit.find({ ...FILTRE_PRODUIT_PUBLIC })
         .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis')
         .populate('categorie', 'nom slug')
         .populate('vendeur', 'nomEntreprise')
@@ -31,7 +31,7 @@ export const getAccueil = async (_req, res) => {
         .lean(),
 
       /* Best sellers : produits en stock et faible stock */
-      Produit.find({ statut: { $in: ['en_stock', 'faible'] } })
+      Produit.find({ ...FILTRE_PRODUIT_PUBLIC })
         .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis')
         .populate('categorie', 'nom slug')
         .populate('vendeur', 'nomEntreprise')

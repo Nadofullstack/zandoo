@@ -113,7 +113,7 @@ export default function TableauDeBordLivreurPage() {
       <div className="flex items-start justify-between mb-8">
         <div>
           <p className="text-[#74777d] text-sm mb-1">{salutation},</p>
-          <h1 className="text-2xl font-black text-primary">{session?.fullName ?? 'Livreur'} 👋</h1>
+          <h1 className="text-xl sm:text-2xl font-black text-primary">{session?.fullName ?? 'Livreur'} 👋</h1>
           <p className="text-sm text-[#74777d] mt-1">
             {new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>

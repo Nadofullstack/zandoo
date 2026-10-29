@@ -78,7 +78,7 @@ export default function SidebarVendeur({ ouvert = false, fermer }: SidebarVendeu
           'fixed top-0 left-0 h-full z-40 w-64 bg-primary flex flex-col',
           'transition-transform duration-300 ease-in-out',
           // Desktop : toujours visible, position statique dans le flux
-          'lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 lg:shrink-0',
+          'lg:sticky lg:top-0 lg:h-dvh lg:translate-x-0 lg:shrink-0',
           // Mobile/tablette : drawer
           ouvert ? 'translate-x-0 shadow-2xl' : '-translate-x-full',
         ].join(' ')}

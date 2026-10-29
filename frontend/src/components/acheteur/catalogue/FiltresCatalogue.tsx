@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { SlidersHorizontal, LayoutGrid } from 'lucide-react';
+import { SlidersHorizontal, LayoutGrid, ChevronDown } from 'lucide-react';
 import type { TriCatalogue, CategorieResumee } from '../../../types/acheteur';
 import { getCategories } from '../../../services/acheteur/acheteurCatalogueService';
 
@@ -26,6 +26,9 @@ export default function FiltresCatalogue({
 }: Props) {
   const [categories, setCategories] = useState<CategorieResumee[]>([]);
   const [chargCat, setChargCat] = useState(true);
+  /* Mobile / tablette : panneau repliable (toujours visible à partir de lg) */
+  const [ouvert, setOuvert] = useState(false);
+  const nbActifs = (categorieActive ? 1 : 0) + (prixMin || prixMax ? 1 : 0) + (tri !== 'recent' ? 1 : 0);
 
   useEffect(() => {
     getCategories()
@@ -35,16 +38,38 @@ export default function FiltresCatalogue({
   }, []);
 
   return (
-    <aside className="w-full lg:w-64 shrink-0 space-y-4">
+    <aside className="w-full lg:w-64 shrink-0">
 
-      {/* Titre */}
-      <div className="flex items-center gap-2 px-1">
+      {/* Bouton d'ouverture (mobile / tablette) */}
+      <button
+        type="button"
+        onClick={() => setOuvert((o) => !o)}
+        aria-expanded={ouvert}
+        aria-controls="panneau-filtres"
+        className="lg:hidden w-full flex items-center justify-between gap-3 bg-white border border-gray-200 rounded-xl px-4 py-3 text-sm font-semibold text-[#011023]"
+      >
+        <span className="flex items-center gap-2">
+          <SlidersHorizontal size={16} />
+          Filtres et tri
+          {nbActifs > 0 && (
+            <span className="min-w-5 h-5 px-1.5 rounded-full bg-[#FC7701] text-white text-[11px] font-bold flex items-center justify-center">{nbActifs}</span>
+          )}
+        </span>
+        <ChevronDown size={16} className={`transition-transform ${ouvert ? 'rotate-180' : ''}`} />
+      </button>
+
+      {/* Titre (ordinateur) */}
+      <div className="hidden lg:flex items-center gap-2 px-1 mb-4">
         <SlidersHorizontal size={16} className="text-[#011023]" />
         <span className="font-bold text-[#011023] text-sm">Filtres</span>
       </div>
 
+      <div
+        id="panneau-filtres"
+        className={`${ouvert ? 'grid' : 'hidden'} mt-3 sm:grid-cols-2 gap-4 lg:mt-0 lg:flex lg:flex-col`}
+      >
       {/* Catégories */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-5">
+      <div className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5 sm:row-span-2 lg:row-span-1">
         <h3 className="font-semibold text-[#011023] text-sm mb-3">Catégories</h3>
 
         {chargCat ? (
@@ -54,7 +79,7 @@ export default function FiltresCatalogue({
             ))}
           </div>
         ) : (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 max-h-72 overflow-y-auto lg:max-h-none lg:overflow-visible">
             {/* Option "Toutes" */}
             <button
               type="button"
@@ -77,7 +102,7 @@ export default function FiltresCatalogue({
                 type="button"
                 onClick={() => onChangeCategorie(cat._id)}
                 className={`flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-all text-left w-full ${
-                  categorieActive === cat._id
+                  categorieActive === cat._id || categorieActive === cat.slug
                     ? 'bg-[#FC7701] text-white'
                     : 'text-gray-600 hover:bg-gray-50 hover:text-[#011023]'
                 }`}
@@ -93,11 +118,11 @@ export default function FiltresCatalogue({
       </div>
 
       {/* Tri */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-5">
+      <div className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5">
         <h3 className="font-semibold text-[#011023] text-sm mb-4">Trier par</h3>
         <div className="space-y-2.5">
           {OPTIONS_TRI.map((opt) => (
-            <label key={opt.valeur} className="flex items-center gap-3 cursor-pointer group">
+            <label key={opt.valeur} className="flex items-center gap-3 cursor-pointer group py-0.5">
               <div
                 className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${
                   tri === opt.valeur
@@ -128,7 +153,7 @@ export default function FiltresCatalogue({
       </div>
 
       {/* Prix */}
-      <div className="bg-white rounded-2xl border border-gray-100 p-5">
+      <div className="bg-white rounded-2xl border border-gray-100 p-4 sm:p-5">
         <h3 className="font-semibold text-[#011023] text-sm mb-4">Prix (FCFA)</h3>
         <div className="flex gap-2 items-center">
           <input
@@ -149,6 +174,7 @@ export default function FiltresCatalogue({
             className="w-full border border-gray-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-[#FC7701] transition-colors"
           />
         </div>
+      </div>
       </div>
     </aside>
   );

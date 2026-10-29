@@ -76,13 +76,13 @@ export default function CarteStatistique({
         `border ${cfg.bordure}`,
         /* Border gauche épaisse de la même couleur */
         `border-l-6 ${cfg.bordureGauche}`,
-        'px-5 py-6',
-        'flex items-center gap-4',
+        'px-3.5 py-4 sm:px-5 sm:py-6',
+        'flex items-center gap-3 sm:gap-4',
         'transition-shadow duration-200 hover:shadow-md',
       ].join(' ')}
     >
       {/* Icône */}
-      <div className={`shrink-0 p-2.5 rounded-xl ${cfg.fondIcone}`}>
+      <div className={`shrink-0 p-2 sm:p-2.5 rounded-xl ${cfg.fondIcone}`}>
         <Icone size={20} className={cfg.icone} aria-hidden="true" />
       </div>
 
@@ -91,7 +91,7 @@ export default function CarteStatistique({
         <p className="text-xs font-semibold text-[#74777d] uppercase tracking-wider truncate">
           {titre}
         </p>
-        <p className="text-2xl font-extrabold text-primary leading-tight mt-0.5">
+        <p className="text-xl sm:text-2xl font-extrabold text-primary leading-tight mt-0.5 tabular-nums">
           {valeur.toLocaleString('fr-FR')}
         </p>
         {sousTitre && (

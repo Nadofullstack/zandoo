@@ -168,7 +168,7 @@ export default function MesLivraisonsPage() {
 
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-primary">Mes livraisons</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Mes livraisons</h1>
           <p className="text-sm text-[#74777d] mt-1">
             {pagination.total > 0
               ? `${pagination.total} livraison${pagination.total > 1 ? 's' : ''} en cours`

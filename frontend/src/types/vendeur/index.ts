@@ -103,6 +103,8 @@ export interface ProduitVendeur {
   enStock: boolean;
   variantes: VarianteProduit[];
   statut: StatutProduit;
+  /** Suspension éventuelle par l'administration (le produit n'est alors plus visible) */
+  moderation?: { statut: 'actif' | 'suspendu'; motif?: string; modifieAt?: string | null };
   createdAt: string;
 }
 

@@ -8,7 +8,7 @@ import LoginForm from '../../components/auth/LoginForm';
  */
 export default function LoginPage() {
   return (
-    <main className="min-h-screen bg-[#eef1f8] flex items-center justify-center px-4 py-6">
+    <main className="min-h-dvh bg-[#eef1f8] flex items-center justify-center px-4 py-6">
       {/* Conteneur centré — légèrement plus étroit que le register */}
       <div className="w-full max-w-4xl flex rounded-2xl shadow-2xl overflow-hidden">
 

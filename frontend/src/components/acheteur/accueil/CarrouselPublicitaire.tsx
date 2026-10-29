@@ -100,6 +100,8 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
   if (!active) return null;
 
   return (
+    /* Bannière contenue dans la largeur du site (et non plein écran), coins arrondis */
+    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-6">
     <section
       ref={conteneur}
       aria-roledescription="carrousel"
@@ -110,9 +112,9 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
       onMouseLeave={() => setSurvol(false)}
       onFocusCapture={() => setSurvol(true)}
       onBlurCapture={() => setSurvol(false)}
-      className="relative bg-[#011023] overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FC7701] focus-visible:ring-inset"
+      className="relative bg-[#011023] overflow-hidden rounded-2xl sm:rounded-3xl shadow-xl shadow-[#011023]/10 isolate focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FC7701] focus-visible:ring-offset-2"
     >
-      <div className="relative h-[340px] sm:h-[440px] lg:h-[540px]">
+      <div className="relative h-[200px] min-[420px]:h-[230px] sm:h-[300px] lg:h-[360px] xl:h-[400px]">
         <AnimatePresence initial={false} custom={sens}>
           <motion.div
             key={active._id}
@@ -139,17 +141,17 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
           </motion.div>
         </AnimatePresence>
 
-        <span className="absolute top-4 right-4 z-20 text-[10px] font-semibold uppercase tracking-wider text-white/80 bg-black/30 backdrop-blur px-2 py-0.5 rounded-full pointer-events-none">
+        <span className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 text-[10px] font-semibold uppercase tracking-wider text-white/80 bg-black/30 backdrop-blur px-2 py-0.5 rounded-full pointer-events-none">
           Sponsorisé
         </span>
 
         {/* ── Contrôles ─────────────────────────────────────────────────── */}
         {total > 1 && (
           <div className="absolute inset-x-0 bottom-0 z-20">
-            <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pb-5 sm:pb-7 flex items-end justify-between gap-6">
+            <div className="px-4 sm:px-8 lg:px-12 pb-3 sm:pb-5 flex items-end justify-between gap-4 sm:gap-6">
               {/* Barres de progression (cliquables) */}
-              <div className="flex-1 max-w-md">
-                <p className="text-white/60 text-xs font-semibold tabular-nums mb-2.5 tracking-widest">
+              <div className="flex-1 max-w-[16rem]">
+                <p className="hidden sm:block text-white/60 text-xs font-semibold tabular-nums mb-2 tracking-widest">
                   <span className="text-white">{String(index + 1).padStart(2, '0')}</span> / {String(total).padStart(2, '0')}
                 </p>
                 <div className="flex gap-1.5">
@@ -171,21 +173,24 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
                 </div>
               </div>
 
-              {/* Flèches + lecture */}
-              <div className="flex items-center gap-2">
+              {/* Flèches + lecture (flèches masquées sur mobile : glissement tactile) */}
+              <div className="flex items-center gap-1.5 sm:gap-2">
                 {lectureAuto && (
                   <BoutonRond onClick={() => setPauseManuelle((p) => !p)} libelle={pauseManuelle ? 'Reprendre le défilement' : 'Mettre en pause'}>
                     {pauseManuelle ? <Play size={16} /> : <Pause size={16} />}
                   </BoutonRond>
                 )}
-                <BoutonRond onClick={precedente} libelle="Offre précédente"><ChevronLeft size={18} /></BoutonRond>
-                <BoutonRond onClick={suivante} libelle="Offre suivante"><ChevronRight size={18} /></BoutonRond>
+                <span className="hidden sm:contents">
+                  <BoutonRond onClick={precedente} libelle="Offre précédente"><ChevronLeft size={18} /></BoutonRond>
+                  <BoutonRond onClick={suivante} libelle="Offre suivante"><ChevronRight size={18} /></BoutonRond>
+                </span>
               </div>
             </div>
           </div>
         )}
       </div>
     </section>
+    </div>
   );
 }
 
@@ -212,43 +217,43 @@ function Diapositive({ publicite: p, onClic, reduireAnimations }: { publicite: P
       {aDuTexte && (
         <div className="absolute inset-0 bg-gradient-to-r from-[#011023]/90 via-[#011023]/55 to-transparent" aria-hidden="true" />
       )}
-      <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#011023]/70 to-transparent" aria-hidden="true" />
+      <div className="absolute inset-x-0 bottom-0 h-20 sm:h-28 bg-gradient-to-t from-[#011023]/60 to-transparent" aria-hidden="true" />
 
       {aDuTexte && (
-        <div className="relative z-10 h-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 flex items-center">
-          <motion.div variants={cascade(0.12, 0.35)} initial="cache" animate="visible" className="max-w-xl pb-16 sm:pb-12">
+        <div className="relative z-10 h-full px-5 sm:px-8 lg:px-12 flex items-center">
+          <motion.div variants={cascade(0.12, 0.35)} initial="cache" animate="visible" className="max-w-[min(32rem,75%)] pb-8 sm:pb-10">
             {p.vendeur && (
-              <motion.p variants={elementCascade} className="inline-flex items-center gap-2 mb-4 text-xs font-semibold text-white/80 uppercase tracking-[0.2em]">
-                {p.vendeur.logo && <img src={p.vendeur.logo} alt="" className="w-6 h-6 rounded-full object-cover ring-2 ring-white/30" />}
+              <motion.p variants={elementCascade} className="inline-flex items-center gap-2 mb-2 sm:mb-3 text-[10px] sm:text-xs font-semibold text-white/80 uppercase tracking-[0.2em]">
+                {p.vendeur.logo && <img src={p.vendeur.logo} alt="" className="w-5 h-5 sm:w-6 sm:h-6 rounded-full object-cover ring-2 ring-white/30" />}
                 {p.vendeur.nomEntreprise}
               </motion.p>
             )}
 
             {p.accroche && (
-              <motion.h2 variants={elementCascade} className="text-3xl sm:text-5xl lg:text-6xl font-black text-white leading-[1.05] tracking-tight">
+              <motion.h2 variants={elementCascade} className="text-xl min-[420px]:text-2xl sm:text-3xl lg:text-[2.6rem] font-black text-white leading-[1.08] tracking-tight line-clamp-2">
                 {p.accroche}
               </motion.h2>
             )}
 
             {p.description && (
-              <motion.p variants={elementCascade} className="mt-4 text-sm sm:text-lg text-white/80 leading-relaxed max-w-md">
+              <motion.p variants={elementCascade} className="hidden min-[420px]:block mt-2 sm:mt-3 text-xs sm:text-sm lg:text-base text-white/80 leading-relaxed max-w-md line-clamp-2">
                 {p.description}
               </motion.p>
             )}
 
             {prix !== null && p.produit && (
-              <motion.p variants={elementCascade} className="mt-5 flex items-baseline gap-3">
-                <span className="text-2xl sm:text-3xl font-black text-[#FC7701]">{formatPrix(prix)}</span>
+              <motion.p variants={elementCascade} className="mt-2 sm:mt-3 flex items-baseline gap-2 sm:gap-3">
+                <span className="text-lg sm:text-2xl font-black text-[#FC7701]">{formatPrix(prix)}</span>
                 {p.produit.prixPromotionnel && <span className="text-sm text-white/50 line-through">{formatPrix(p.produit.prix)}</span>}
               </motion.p>
             )}
 
             <motion.span
               variants={elementCascade}
-              className="group/cta mt-7 inline-flex items-center gap-2 bg-[#FC7701] text-white font-bold text-sm px-6 py-3.5 rounded-xl shadow-lg shadow-[#FC7701]/30"
+              className="group/cta mt-3 sm:mt-5 inline-flex items-center gap-1.5 sm:gap-2 bg-[#FC7701] text-white font-bold text-xs sm:text-sm px-3.5 py-2 sm:px-5 sm:py-3 rounded-lg sm:rounded-xl shadow-lg shadow-[#FC7701]/30"
             >
               {p.libelleBouton || 'Découvrir'}
-              <ArrowRight size={18} className="transition-transform group-hover/cta:translate-x-1" />
+              <ArrowRight size={16} className="transition-transform group-hover/cta:translate-x-1" />
             </motion.span>
           </motion.div>
         </div>
@@ -265,7 +270,7 @@ function BoutonRond({ onClick, libelle, children }: { onClick: () => void; libel
       aria-label={libelle}
       whileHover={{ scale: 1.08 }}
       whileTap={{ scale: 0.92 }}
-      className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-colors"
+      className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/20 backdrop-blur-md border border-white/20 text-white flex items-center justify-center transition-colors"
     >
       {children}
     </motion.button>

@@ -38,8 +38,8 @@ export default function CarteZone({ zone, index, onChange, onSupprimer }: Props)
         <SaisieVilles id={`${id}-villes`} villes={zone.villes} onChange={(villes) => onChange({ ...zone, villes })} />
       </div>
 
-      <div className="grid grid-cols-3 gap-3">
-        <div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+        <div className="col-span-2 sm:col-span-1">
           <label htmlFor={`${id}-tarif`} className="label-admin">Tarif (FCFA)</label>
           <input id={`${id}-tarif`} type="number" min={0} step={100} inputMode="numeric" value={zone.tarif} onChange={maj('tarif')} placeholder="1000" className={CHAMP} />
         </div>

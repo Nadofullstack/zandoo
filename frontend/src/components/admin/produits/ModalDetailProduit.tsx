@@ -87,7 +87,7 @@ export default function ModalDetailProduit({ produitId, onFermer, onProduitSuppr
         aria-labelledby="modal-produit-titre"
         onClick={(e) => { if (e.target === e.currentTarget) onFermer(); }}
       >
-        <div className="bg-surface w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
+        <div className="bg-surface w-full max-w-2xl rounded-2xl shadow-2xl flex flex-col max-h-[90dvh]">
 
           {/* ── En-tête ─────────────────────────────────────────────────── */}
           <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100 shrink-0">

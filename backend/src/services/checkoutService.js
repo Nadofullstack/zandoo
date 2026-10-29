@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import { notifierNouvelleCommande } from './notificationService.js';
 import mongoose from 'mongoose';
 import Panier from '../models/Panier.js';
-import Produit from '../models/Produit.js';
+import Produit, { estSuspendu } from '../models/Produit.js';
 import Commande from '../models/Commande.js';
 import Vendeur from '../models/Vendeur.js';
 import User from '../models/User.js';
@@ -48,6 +48,10 @@ async function chargerPanierParBoutique(acheteurId) {
 
     if (!produit) {
       erreursStock.push(`Produit introuvable (id: ${ligne.produit}).`);
+      continue;
+    }
+    if (estSuspendu(produit)) {
+      erreursStock.push(`« ${produit.nom} » n'est plus disponible à la vente. Retirez-le de votre panier.`);
       continue;
     }
     if (!produit.vendeur || produit.vendeur.statut !== 'approuve') {

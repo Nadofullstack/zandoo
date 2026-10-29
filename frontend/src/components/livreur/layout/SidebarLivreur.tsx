@@ -1,22 +1,11 @@
 import { NavLink, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Truck, ClockArrowDown, User, LogOut } from 'lucide-react';
+import { LogOut } from 'lucide-react';
 import { logoutUser, lireSession, supprimerSession } from '../../../services/auth/authService';
 import logo from '../../../assets/logo.jpg';
 
-interface LienNav {
-  vers: string;
-  libelle: string;
-  icone: typeof Truck;
-  exact?: boolean;
-}
+import { LIENS_LIVREUR } from './liensLivreur';
 
-const LIENS: LienNav[] = [
-  { vers: '/livreur/tableau-de-bord', libelle: 'Tableau de bord', icone: LayoutDashboard, exact: true },
-  { vers: '/livreur/mes-livraisons',  libelle: 'Mes livraisons',  icone: Truck                        },
-  { vers: '/livreur/historique',      libelle: 'Historique',      icone: ClockArrowDown               },
-  { vers: '/livreur/profil',          libelle: 'Mon profil',      icone: User                         },
-];
-
+/** Sidebar de l'espace livreur — ordinateur uniquement (sur mobile : NavigationMobileLivreur). */
 export default function SidebarLivreur() {
   const navigate = useNavigate();
   const session  = lireSession();
@@ -28,7 +17,7 @@ export default function SidebarLivreur() {
   };
 
   return (
-    <aside className="w-60 shrink-0 min-h-screen bg-primary flex flex-col">
+    <aside className="hidden lg:flex w-60 shrink-0 sticky top-0 h-dvh bg-primary flex-col">
 
       {/* Logo */}
       <div className="px-5 py-5 border-b border-white/10 flex items-center gap-3">
@@ -44,7 +33,7 @@ export default function SidebarLivreur() {
 
       {/* Navigation */}
       <nav className="flex-1 px-3 py-4 space-y-1" aria-label="Navigation livreur">
-        {LIENS.map(({ vers, libelle, icone: Icone, exact }) => (
+        {LIENS_LIVREUR.map(({ vers, libelle, icone: Icone, exact }) => (
           <NavLink
             key={vers}
             to={vers}

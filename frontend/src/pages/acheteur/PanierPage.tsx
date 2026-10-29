@@ -30,7 +30,7 @@ export default function PanierPage() {
   if (chargement) {
     return (
       <AcheteurLayout>
-        <div className="max-w-[1280px] mx-auto px-6 lg:px-10 py-12">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-12">
           <div className="h-8 bg-gray-100 animate-pulse rounded w-48 mb-8" />
           <div className="grid lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 space-y-4">
@@ -56,11 +56,11 @@ export default function PanierPage() {
   if (lignes.length === 0) {
     return (
       <AcheteurLayout>
-        <div className="max-w-[1280px] mx-auto px-6 lg:px-10 py-20 text-center">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-20 text-center">
           <div className="w-24 h-24 rounded-full bg-gray-50 flex items-center justify-center mx-auto mb-6">
             <ShoppingCart size={44} className="text-gray-300" />
           </div>
-          <h1 className="text-2xl font-black text-[#011023] mb-3">Votre panier est vide</h1>
+          <h1 className="text-xl sm:text-2xl font-black text-[#011023] mb-3">Votre panier est vide</h1>
           <p className="text-gray-400 mb-8 max-w-sm mx-auto">
             Explorez notre catalogue et ajoutez des produits à votre panier.
           </p>
@@ -79,10 +79,10 @@ export default function PanierPage() {
 
   return (
     <AcheteurLayout>
-      <div className="max-w-[1280px] mx-auto px-6 lg:px-10 py-10">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
 
         {/* ── En-tête ─────────────────────────────────── */}
-        <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+        <div className="flex items-end justify-between mb-5 sm:mb-8 flex-wrap gap-3 sm:gap-4">
           <div>
             <Link
               to="/catalogue"
@@ -91,7 +91,7 @@ export default function PanierPage() {
               <ArrowLeft size={15} />
               Continuer mes achats
             </Link>
-            <h1 className="text-2xl font-black text-[#011023]">
+            <h1 className="text-xl sm:text-2xl font-black text-[#011023]">
               Mon panier
               <span className="ml-2 text-base font-bold text-[#FC7701]">
                 ({panier?.nombreArticles} article{(panier?.nombreArticles ?? 0) > 1 ? 's' : ''})
@@ -106,7 +106,7 @@ export default function PanierPage() {
           </button>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-8 items-start">
+        <div className="grid lg:grid-cols-3 gap-5 lg:gap-8 items-start">
 
           {/* ── Liste des articles ──────────────────────── */}
           <div className="lg:col-span-2 space-y-3">
@@ -120,14 +120,14 @@ export default function PanierPage() {
               return (
                 <div
                   key={ligne._id}
-                  className={`flex gap-4 p-4 bg-white rounded-2xl border border-gray-100 transition-opacity ${
+                  className={`flex gap-3 sm:gap-4 p-3 sm:p-4 bg-white rounded-2xl border border-gray-100 transition-opacity ${
                     enChargement ? 'opacity-50 pointer-events-none' : ''
                   }`}
                 >
                   {/* Photo */}
                   <Link
                     to={`/produit/${produit.slug}`}
-                    className="w-24 h-24 rounded-xl overflow-hidden bg-gray-50 shrink-0 border border-gray-100"
+                    className="w-20 h-20 sm:w-24 sm:h-24 rounded-xl overflow-hidden bg-gray-50 shrink-0 border border-gray-100"
                   >
                     {produit.photoCouverture ? (
                       <img
@@ -162,7 +162,7 @@ export default function PanierPage() {
                       {/* Bouton supprimer */}
                       <button
                         onClick={() => retirerDuPanier(ligne._id)}
-                        className="w-7 h-7 flex items-center justify-center rounded-lg text-gray-300 hover:text-red-400 hover:bg-red-50 transition-all shrink-0"
+                        className="w-9 h-9 sm:w-7 sm:h-7 -mt-1 -mr-1 sm:m-0 flex items-center justify-center rounded-lg text-gray-300 hover:text-red-400 hover:bg-red-50 transition-all shrink-0"
                         aria-label="Supprimer l'article"
                         disabled={enChargement}
                       >
@@ -170,7 +170,7 @@ export default function PanierPage() {
                       </button>
                     </div>
 
-                    <div className="flex items-center justify-between mt-4 flex-wrap gap-3">
+                    <div className="flex items-center justify-between mt-3 sm:mt-4 flex-wrap gap-2 sm:gap-3">
                       {/* Contrôle quantité */}
                       <div className="flex items-center gap-1 bg-gray-50 rounded-xl p-1 border border-gray-200">
                         <button
@@ -218,7 +218,7 @@ export default function PanierPage() {
           </div>
 
           {/* ── Récapitulatif commande ──────────────────── */}
-          <div className="bg-white rounded-2xl border border-gray-100 p-6 sticky top-24">
+          <div className="bg-white rounded-2xl border border-gray-100 p-5 sm:p-6 lg:sticky lg:top-24">
             <h2 className="font-black text-[#011023] text-lg mb-5">Récapitulatif</h2>
 
             {/* Lignes résumé */}
@@ -242,7 +242,7 @@ export default function PanierPage() {
             <div className="border-t border-gray-100 pt-4 mb-6">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-gray-500">Livraison</span>
-                <span className="text-sm text-gray-500">Calculée à l'étape suivante</span>
+                <span className="text-sm text-gray-500 text-right">Calculée à l'étape suivante</span>
               </div>
               <div className="flex items-center justify-between mt-2">
                 <span className="font-bold text-[#011023]">Sous-total</span>

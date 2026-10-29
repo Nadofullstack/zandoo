@@ -27,7 +27,7 @@ export default function MesCommandesPage() {
     <DispositionVendeur>
       {/* ── En-tête ── */}
       <header className="mb-6">
-        <h1 className="text-2xl font-extrabold text-primary flex items-center gap-2">
+        <h1 className="text-xl sm:text-2xl font-extrabold text-primary flex items-center gap-2">
           <ShoppingBag size={22} className="text-accent" aria-hidden />
           Mes commandes
         </h1>

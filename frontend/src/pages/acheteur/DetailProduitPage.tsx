@@ -31,7 +31,7 @@ export default function DetailProduitPage() {
   if (chargement) {
     return (
       <AcheteurLayout>
-        <div className="max-w-[1280px] mx-auto px-6 lg:px-10 py-12">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-12">
           <div className="grid lg:grid-cols-2 gap-12">
             <div className="aspect-square bg-gray-100 animate-pulse rounded-2xl" />
             <div className="space-y-4 pt-4">
@@ -50,7 +50,7 @@ export default function DetailProduitPage() {
   if (erreur || !produit) {
     return (
       <AcheteurLayout>
-        <div className="max-w-[1280px] mx-auto px-6 lg:px-10 py-20 text-center">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-20 text-center">
           <SearchX size={64} className="text-gray-300 mx-auto mb-4" />
           <h2 className="text-2xl font-bold text-[#011023] mb-2">Produit introuvable</h2>
           <p className="text-gray-500 mb-6">{erreur ?? "Ce produit n'existe pas ou a été retiré."}</p>
@@ -86,10 +86,10 @@ export default function DetailProduitPage() {
 
   return (
     <AcheteurLayout>
-      <div className="max-w-[1280px] mx-auto px-6 lg:px-10 py-10">
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 py-6 sm:py-10">
 
         {/* Fil d'Ariane */}
-        <nav className="flex items-center gap-1.5 text-sm text-gray-400 mb-8 flex-wrap">
+        <nav className="flex items-center gap-1.5 text-xs sm:text-sm text-gray-400 mb-5 sm:mb-8 flex-wrap">
           <Link to="/" className="hover:text-[#FC7701] transition-colors">Accueil</Link>
           <ChevronRight size={14} />
           <Link to="/catalogue" className="hover:text-[#FC7701] transition-colors">Catalogue</Link>
@@ -105,10 +105,10 @@ export default function DetailProduitPage() {
         </nav>
 
         {/* Détail principal */}
-        <div className="grid lg:grid-cols-2 gap-10 mb-16">
+        <div className="grid lg:grid-cols-2 gap-6 lg:gap-10 mb-10 sm:mb-16">
 
           {/* Galerie */}
-          <div>
+          <div className="w-full max-w-xl mx-auto lg:max-w-none">
             <div className="aspect-square rounded-2xl overflow-hidden bg-gray-50 border border-gray-100">
               {produit.photoCouverture ? (
                 <img
@@ -128,7 +128,7 @@ export default function DetailProduitPage() {
                 {produit.variantesPhotos.flatMap((v) => v.photos).slice(0, 4).map((photo, i) => (
                   <div
                     key={i}
-                    className="w-20 h-20 rounded-xl overflow-hidden border border-gray-200 cursor-pointer hover:border-[#FC7701] transition-colors"
+                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl overflow-hidden border border-gray-200 cursor-pointer hover:border-[#FC7701] transition-colors"
                   >
                     <img src={photo} alt={`${produit.nom} ${i + 1}`} className="w-full h-full object-cover" />
                   </div>
@@ -142,7 +142,7 @@ export default function DetailProduitPage() {
             <span className="text-xs font-bold text-[#FC7701] uppercase tracking-wide mb-2">
               {produit.categorie.nom}
             </span>
-            <h1 className="text-3xl font-black text-[#011023] leading-tight mb-3">{produit.nom}</h1>
+            <h1 className="text-2xl sm:text-3xl font-black text-[#011023] leading-tight mb-3 break-words">{produit.nom}</h1>
             <a href="#avis" className="inline-flex items-center gap-2 mb-5 text-sm text-gray-500 hover:text-[#FC7701]">
               <EtoilesNote note={produit.noteMoyenne ?? 0} taille={16} />
               {produit.nombreAvis ? (
@@ -153,8 +153,8 @@ export default function DetailProduitPage() {
             </a>
 
             {/* Prix */}
-            <div className="flex items-end gap-3 mb-2">
-              <span className="text-4xl font-extrabold text-[#011023]">{formatPrix(prixAffiche)}</span>
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-1 mb-2">
+              <span className="text-3xl sm:text-4xl font-extrabold text-[#011023]">{formatPrix(prixAffiche)}</span>
               {aPromotion && (
                 <span className="text-lg text-gray-400 line-through mb-1">{formatPrix(produit.prix)}</span>
               )}
@@ -165,7 +165,7 @@ export default function DetailProduitPage() {
               </span>
             )}
 
-            <p className="text-gray-500 leading-relaxed mb-8">{produit.description}</p>
+            <p className="text-gray-500 leading-relaxed mb-6 sm:mb-8 break-words whitespace-pre-line">{produit.description}</p>
 
             {/* Variantes */}
             {produit.variantes && produit.variantes.length > 0 && (
@@ -180,7 +180,7 @@ export default function DetailProduitPage() {
                           onClick={() =>
                             setVariantesSelectionnees((prev) => ({ ...prev, [v.nom]: val }))
                           }
-                          className={`px-3 py-1.5 border rounded-lg text-sm font-medium transition-colors ${
+                          className={`px-3.5 py-2 sm:px-3 sm:py-1.5 border rounded-lg text-sm font-medium transition-colors ${
                             variantesSelectionnees[v.nom] === val
                               ? 'border-[#FC7701] bg-[#FC7701]/10 text-[#FC7701]'
                               : 'border-gray-200 text-[#011023] hover:border-[#FC7701]'
@@ -201,9 +201,9 @@ export default function DetailProduitPage() {
                 <p className="text-xs font-bold text-gray-500 uppercase tracking-wide mb-3">Caractéristiques</p>
                 <div className="space-y-2">
                   {produit.attributs.map((attr, i) => (
-                    <div key={i} className="flex justify-between text-sm">
+                    <div key={i} className="flex justify-between gap-4 text-sm">
                       <span className="text-gray-500">{attr.nom}</span>
-                      <span className="font-semibold text-[#011023]">{attr.valeur}</span>
+                      <span className="font-semibold text-[#011023] text-right break-words min-w-0">{attr.valeur}</span>
                     </div>
                   ))}
                 </div>
@@ -217,7 +217,7 @@ export default function DetailProduitPage() {
                 <button
                   onClick={() => setQuantite((q) => Math.max(1, q - 1))}
                   disabled={quantite <= 1}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-white hover:shadow-sm transition-all disabled:opacity-30"
+                  className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-white hover:shadow-sm transition-all disabled:opacity-30"
                   aria-label="Diminuer la quantité"
                 >
                   <Minus size={16} />
@@ -226,7 +226,7 @@ export default function DetailProduitPage() {
                 <button
                   onClick={() => setQuantite((q) => Math.min(quantiteMax, q + 1))}
                   disabled={quantite >= quantiteMax}
-                  className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-white hover:shadow-sm transition-all disabled:opacity-30"
+                  className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-white hover:shadow-sm transition-all disabled:opacity-30"
                   aria-label="Augmenter la quantité"
                 >
                   <Plus size={16} />
@@ -299,9 +299,9 @@ export default function DetailProduitPage() {
           <div>
             <div className="mb-8">
               <p className="text-[#FC7701] text-xs font-bold uppercase tracking-widest mb-2">Vous aimerez aussi</p>
-              <h2 className="text-2xl font-black text-[#011023]">Produits similaires</h2>
+              <h2 className="text-xl sm:text-2xl font-black text-[#011023]">Produits similaires</h2>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
               {similaires.map((p) => (
                 <CarteProduit key={p._id} produit={p} />
               ))}

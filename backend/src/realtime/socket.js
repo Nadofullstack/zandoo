@@ -1,6 +1,6 @@
 import { Server } from 'socket.io';
-import jwt from 'jsonwebtoken';
 import env from '../config/env.js';
+import { verifierJetonSession, sessionAJour } from '../services/jetonService.js';
 import User from '../models/User.js';
 import Conversation from '../models/Conversation.js';
 
@@ -39,9 +39,9 @@ export function initialiserTempsReel(serveurHttp) {
       const jeton = lireCookie(socket.handshake.headers.cookie, 'token');
       if (!jeton) return next(new Error('non_authentifie'));
 
-      const { id } = jwt.verify(jeton, env.jwt.secret);
-      const user = await User.findById(id).select('_id isActive').lean();
-      if (!user || !user.isActive) return next(new Error('non_authentifie'));
+      const payload = verifierJetonSession(jeton);
+      const user = await User.findById(payload.id).select('_id isActive versionSession').lean();
+      if (!user || !user.isActive || !sessionAJour(payload, user)) return next(new Error('non_authentifie'));
 
       socket.data.userId = String(user._id);
       return next();
@@ -74,4 +74,12 @@ export function initialiserTempsReel(serveurHttp) {
 /** Envoie un événement à toutes les connexions d'un utilisateur (no-op si le temps réel est inactif). */
 export function emettreA(userId, evenement, donnees) {
   if (io && userId) io.to(salleUtilisateur(String(userId))).emit(evenement, donnees);
+}
+
+/**
+ * Ferme toutes les connexions temps réel d'un utilisateur (après révocation de ses sessions).
+ * Les clients se reconnectent automatiquement : seul celui qui détient le nouveau cookie est accepté.
+ */
+export function deconnecterSocketsUtilisateur(userId) {
+  if (io && userId) io.in(salleUtilisateur(String(userId))).disconnectSockets(true);
 }

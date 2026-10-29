@@ -40,7 +40,35 @@ const DernieresCommandes: React.FC<{ version: number }> = ({ version }) => {
       ) : donnees.length === 0 ? (
         <EtatVide icone={<Inbox className="w-6 h-6" />} titre="Aucune commande pour le moment" className="h-64" />
       ) : (
-        <div className="-mx-5 overflow-x-auto">
+        <>
+        {/* Mobile : liste compacte */}
+        <ul className="sm:hidden -mx-5 divide-y divide-slate-100 border-y border-slate-100">
+          {donnees.map((c) => {
+            const statut = STATUTS_COMMANDE[c.statut];
+            return (
+              <li key={c._id}>
+                <Link
+                  to={`/admin/commandes/${c._id}`}
+                  className="flex items-center justify-between gap-3 px-5 py-3 active:bg-slate-50"
+                >
+                  <div className="min-w-0">
+                    <p className="font-mono text-xs font-semibold text-primary">{c.numero}</p>
+                    <p className="text-xs text-slate-500 truncate mt-0.5">
+                      {c.acheteur?.fullName ?? '—'} · {formatDateCourte(c.createdAt)}
+                    </p>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <p className="font-semibold text-primary text-sm tabular-nums whitespace-nowrap">{formatFCFA(c.total)}</p>
+                    <span className={`inline-flex items-center mt-1 px-2 py-0.5 rounded-md text-[11px] font-medium ring-1 ring-inset ${statut?.badge ?? 'bg-slate-50 text-slate-600 ring-slate-500/20'}`}>
+                      {statut?.libelle ?? c.statut}
+                    </span>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden sm:block -mx-5 overflow-x-auto">
           <table className="w-full min-w-[560px] text-sm">
             <thead>
               <tr className="border-y border-slate-100 bg-slate-50/60 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -89,6 +117,7 @@ const DernieresCommandes: React.FC<{ version: number }> = ({ version }) => {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </Carte>
   );

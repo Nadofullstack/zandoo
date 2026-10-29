@@ -39,7 +39,7 @@ export default function MesLivreursPage() {
       {/* En-tête */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="text-2xl font-extrabold text-primary">Mes livreurs</h1>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Mes livreurs</h1>
           <p className="text-sm text-[#74777d] mt-1">
             Gérez les livreurs rattachés à votre boutique.
           </p>
