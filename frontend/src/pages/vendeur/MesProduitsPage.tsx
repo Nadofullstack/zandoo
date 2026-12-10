@@ -8,6 +8,7 @@ import { useProduitsVendeur } from '../../hooks/vendeur/useProduitsVendeur';
 import { creerProduitVendeur, modifierProduitVendeur, getProduitVendeurParId } from '../../services/vendeur/vendeurService';
 import { uploadPhotos as vendeurUploadPhotos, uploadVideo as vendeurUploadVideo } from '../../services/vendeur/vendeurUploadService';
 import type { ProduitVendeur } from '../../types/vendeur';
+import { formatMontant } from '../../utils/montants';
 import { getCategoriesPlates as getCategoriesVendeur, creerCategorie as creerCategorieVendeur } from '../../services/vendeur/vendeurCategorieService';
 
 /* Badge statut stock */
@@ -314,7 +315,7 @@ function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerS
 
   const prix = (
     <>
-      {produit.prix.toLocaleString('fr-FR')} FCFA
+      {formatMontant(produit.prix)}
       {produit.prixPromotionnel && (
         <span className="ml-1.5 text-xs text-accent font-semibold">
           → {produit.prixPromotionnel.toLocaleString('fr-FR')}
@@ -338,6 +339,16 @@ function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerS
         : <button onClick={sauvegarderStock} className="px-2 py-1.5 text-xs font-semibold text-accent hover:underline">OK</button>
       }
     </div>
+  ) : produit.combinaisons?.length ? (
+    /* Stock géré par combinaison : modification dans la fiche (onglet Variantes) */
+    <button
+      onClick={onModifier}
+      className="text-sm text-primary hover:text-accent hover:underline transition-colors py-1 text-left"
+      title="Stock géré par combinaison — ouvrir la fiche pour le modifier"
+    >
+      {produit.quantiteDisponible}
+      <span className="block text-[11px] text-[#74777d]">{produit.combinaisons.length} combinaisons</span>
+    </button>
   ) : (
     <button
       onClick={() => { setStockVal(String(produit.quantiteDisponible)); setEditStock(true); }}

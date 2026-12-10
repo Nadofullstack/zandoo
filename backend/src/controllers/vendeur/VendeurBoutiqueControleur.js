@@ -1,4 +1,7 @@
 import Vendeur from '../../models/Vendeur.js';
+import Produit from '../../models/Produit.js';
+import { getParametres } from '../../services/parametresService.js';
+import { PAYS, codePaysDepuis, deviseDuPays } from '../../config/referentiel.js';
 
 /**
  * GET /api/vendeur/boutique
@@ -6,7 +9,8 @@ import Vendeur from '../../models/Vendeur.js';
  */
 export const getBoutique = async (req, res) => {
   try {
-    const vendeur = await Vendeur.findOne({ utilisateur: req.user._id }).lean();
+    /* Les notes internes de l'administration ne sont pas destinées au vendeur */
+    const vendeur = await Vendeur.findOne({ utilisateur: req.user._id }).select('-notesAdmin').lean();
 
     if (!vendeur) {
       return res.status(404).json({ success: false, message: 'Boutique introuvable.' });
@@ -25,26 +29,60 @@ export const getBoutique = async (req, res) => {
  */
 export const mettreAJourBoutique = async (req, res) => {
   try {
+    const corps = req.body ?? {};
     const champs = [
       'logo', 'banniere', 'descriptionBoutique',
-      'nomEntreprise', 'secteurActivite', 'adresse',
+      'nomEntreprise', 'secteurActivite',
       'emailContact', 'telephoneContact',
     ];
 
     const miseAJour = {};
     for (const champ of champs) {
-      if (req.body[champ] !== undefined) {
-        miseAJour[champ] = typeof req.body[champ] === 'string'
-          ? req.body[champ].trim()
-          : req.body[champ];
+      if (corps[champ] !== undefined) {
+        miseAJour[champ] = typeof corps[champ] === 'string'
+          ? corps[champ].trim()
+          : corps[champ];
+      }
+    }
+
+    /* Adresse : champs connus uniquement, pays parmi les pays ouverts, code ISO recalculé
+       ici (findOneAndUpdate ne déclenche pas les hooks du modèle) */
+    if (corps.adresse && typeof corps.adresse === 'object') {
+      const texte = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : undefined);
+      const { rue, ville, pays } = corps.adresse;
+      if (rue !== undefined)   miseAJour['adresse.rue']   = texte(rue, 200) ?? '';
+      if (ville !== undefined) miseAJour['adresse.ville'] = texte(ville, 100) ?? '';
+      if (pays !== undefined) {
+        const codePays = codePaysDepuis(texte(pays, 60));
+        const { paysActifs } = await getParametres();
+        if (!codePays || !paysActifs.includes(codePays)) {
+          return res.status(422).json({
+            success: false,
+            message: `Pays non disponible. Pays ouverts : ${paysActifs.map((c) => PAYS[c]?.nom).join(', ')}.`,
+          });
+        }
+        /* Les prix sont dans la devise du pays : changer pour un pays d'une autre devise
+           avec des produits en ligne afficherait de faux prix (pas de conversion, option A) */
+        const actuel = await Vendeur.findOne({ utilisateur: req.user._id }).select('_id adresse.codePays').lean();
+        if (actuel && deviseDuPays(actuel.adresse?.codePays) !== deviseDuPays(codePays)) {
+          const nbProduits = await Produit.countDocuments({ vendeur: actuel._id });
+          if (nbProduits > 0) {
+            return res.status(422).json({
+              success: false,
+              message: `${PAYS[codePays].nom} utilise une autre devise (${deviseDuPays(codePays)}) : impossible de déplacer une boutique qui a déjà des produits. Contactez l'équipe ZANDOO.`,
+            });
+          }
+        }
+        miseAJour['adresse.pays'] = PAYS[codePays].nom;
+        miseAJour['adresse.codePays'] = codePays;
       }
     }
 
     const vendeur = await Vendeur.findOneAndUpdate(
       { utilisateur: req.user._id },
-      miseAJour,
+      { $set: miseAJour },
       {  returnDocument: "after", runValidators: true }
-    ).lean();
+    ).select('-notesAdmin').lean();
 
     if (!vendeur) {
       return res.status(404).json({ success: false, message: 'Boutique introuvable.' });

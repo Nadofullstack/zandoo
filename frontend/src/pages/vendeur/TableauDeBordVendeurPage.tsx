@@ -3,6 +3,7 @@ import DispositionVendeur from '../../components/vendeur/layout/DispositionVende
 import Alert from '../../components/ui/Alert';
 import CarteStatistique from '../../components/admin/modal/CarteStatistique';
 import { useDashboardVendeur } from '../../hooks/vendeur/useDashboardVendeur';
+import { formatMontant, symboleDevise } from '../../utils/montants';
 
 /* Badge statut commande */
 function BadgeStatutCommande({ statut }: { statut: string }) {
@@ -62,7 +63,7 @@ export default function TableauDeBordVendeurPage() {
                 valeur={dashboard.chiffreAffaires}
                 icone={TrendingUp}
                 couleur="success"
-                sousTitre="FCFA"
+                sousTitre={symboleDevise()}
               />
               <CarteStatistique
                 titre="Produits publiés"
@@ -105,7 +106,7 @@ export default function TableauDeBordVendeurPage() {
                           <td className="px-4 py-3 font-mono text-xs text-primary">{cmd.numero}</td>
                           <td className="px-4 py-3 text-primary">{cmd.acheteur?.fullName ?? '—'}</td>
                           <td className="px-4 py-3 font-semibold text-primary">
-                            {cmd.total.toLocaleString('fr-FR')} FCFA
+                            {formatMontant(cmd.total)}
                           </td>
                           <td className="px-4 py-3">
                             <BadgeStatutCommande statut={cmd.statut} />
@@ -131,7 +132,7 @@ export default function TableauDeBordVendeurPage() {
                       </div>
                       <div className="flex items-center justify-between text-sm">
                         <span className="text-[#74777d]">{cmd.acheteur?.fullName ?? '—'}</span>
-                        <span className="font-semibold text-primary">{cmd.total.toLocaleString('fr-FR')} FCFA</span>
+                        <span className="font-semibold text-primary">{formatMontant(cmd.total)}</span>
                       </div>
                       <p className="text-xs text-[#74777d]">
                         {new Date(cmd.createdAt).toLocaleDateString('fr-FR', {

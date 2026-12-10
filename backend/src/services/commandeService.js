@@ -1,9 +1,10 @@
 import mongoose from 'mongoose';
 import { notifierAnnulationVendeur } from './notificationService.js';
 import Commande from '../models/Commande.js';
-import Produit from '../models/Produit.js';
+import Produit, { statutStock } from '../models/Produit.js';
 import Vendeur from '../models/Vendeur.js';
 import { envoyerAnnulationCommandeVendeur } from './emailService.js';
+import { declencherAlertesProduit, prixPlancher } from './alertesProduitService.js';
 
 /**
  * Logique métier des commandes, partagée entre les espaces acheteur, vendeur et admin.
@@ -107,12 +108,6 @@ export class ErreurCommande extends Error {
   }
 }
 
-/** Statut de stock d'un produit selon sa quantité (même règle que le checkout) */
-const statutStock = (quantite) => {
-  if (quantite <= 0) return 'en_rupture';
-  if (quantite <= 5) return 'faible';
-  return 'en_stock';
-};
 
 /**
  * Annule une commande et remet les quantités en stock, de façon atomique.
@@ -127,9 +122,12 @@ const statutStock = (quantite) => {
 export async function annulerCommande({ filtre, statutsAutorises, auteurId, raison = '' }) {
   const session = await mongoose.startSession();
   let commandeAnnulee;
+  /* Produits passés de « épuisé » à « disponible » grâce à la remise en stock */
+  let retoursEnStock = [];
 
   try {
     await session.withTransaction(async () => {
+      retoursEnStock = []; // la transaction peut être rejouée
       const commande = await Commande.findOne(filtre).session(session);
       if (!commande) throw new ErreurCommande('Commande introuvable.', 404);
 
@@ -148,19 +146,38 @@ export async function annulerCommande({ filtre, statutsAutorises, auteurId, rais
       });
       await commande.save({ session });
 
-      /* Remise en stock des quantités commandées */
+      /* Remise en stock des quantités commandées — dans la combinaison achetée si
+         elle existe encore (stock combinaison + stock global ensemble), sinon dans
+         le stock global uniquement si le produit n'a pas de combinaison (si la
+         combinaison a été supprimée entre-temps, le stock global reste la somme
+         des combinaisons existantes : on n'y touche pas). */
       for (const ligne of commande.lignes) {
-        const produit = await Produit.findOneAndUpdate(
-          { _id: ligne.produit },
-          { $inc: { quantiteDisponible: ligne.quantite } },
-          { returnDocument: 'after', session },
-        );
+        let produit = null;
+        if (ligne.combinaison) {
+          produit = await Produit.findOneAndUpdate(
+            { _id: ligne.produit, 'combinaisons._id': ligne.combinaison },
+            { $inc: { 'combinaisons.$.stock': ligne.quantite, quantiteDisponible: ligne.quantite } },
+            { returnDocument: 'after', session },
+          );
+        } else {
+          produit = await Produit.findOneAndUpdate(
+            { _id: ligne.produit, aCombinaisons: { $ne: true } },
+            { $inc: { quantiteDisponible: ligne.quantite } },
+            { returnDocument: 'after', session },
+          );
+        }
         if (produit) {
+          const statut = statutStock(produit.quantiteDisponible);
           await Produit.updateOne(
             { _id: produit._id },
-            { statut: statutStock(produit.quantiteDisponible), enStock: produit.quantiteDisponible > 0 },
+            { statut, enStock: produit.quantiteDisponible > 0 },
             { session },
           );
+          const etaitEpuise = produit.quantiteDisponible - ligne.quantite <= 0;
+          if (etaitEpuise && produit.quantiteDisponible > 0) {
+            retoursEnStock = retoursEnStock.filter((p) => String(p._id) !== String(produit._id));
+            retoursEnStock.push({ ...produit.toObject(), statut, enStock: true });
+          }
         }
       }
 
@@ -168,6 +185,11 @@ export async function annulerCommande({ filtre, statutsAutorises, auteurId, rais
     });
   } finally {
     await session.endSession();
+  }
+
+  /* Après validation de la transaction seulement : prévenir les clients en attente */
+  for (const p of retoursEnStock) {
+    declencherAlertesProduit({ prix: prixPlancher(p), achetable: false }, p);
   }
 
   return commandeAnnulee;
@@ -198,7 +220,7 @@ export async function notifierVendeurAnnulation(commande, auteur, raison = '') {
     await envoyerAnnulationCommandeVendeur({
       emailVendeur,
       vendeurNom: vendeur.nomEntreprise,
-      commande:   { numero: commande.numero, total: commande.total, lignes: commande.lignes },
+      commande:   { numero: commande.numero, total: commande.total, devise: commande.devise, lignes: commande.lignes },
       auteur,
       raison:     String(raison).trim() || undefined,
     });

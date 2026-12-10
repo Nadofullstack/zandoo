@@ -62,6 +62,9 @@ export function TempsReelProvider({ children }: { children: ReactNode }) {
     const surMessage = () => rafraichirCompteurs();
     const surNotification = (n: Notification) => {
       setNotificationsNonLues((v) => v + 1);
+      /* Pas de toast « nouveau message » quand on est déjà dans la messagerie
+         (la conversation s'y met à jour en direct) */
+      if (n.type === 'message_nouveau' && /\/messages(\/|$)/.test(window.location.pathname)) return;
       setToast(n);
     };
 

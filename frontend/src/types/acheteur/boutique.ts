@@ -45,6 +45,8 @@ export interface BoutiqueDetail {
   membreDepuis: string;
   nombreProduits: number;
   enPromotion: number;
+  /** Nombre d'utilisateurs qui suivent la boutique */
+  nombreAbonnes?: number;
   noteMoyenne: number;
   nombreAvis: number;
   categories: { _id: string; nom: string; slug: string; nombre: number }[];

@@ -23,6 +23,9 @@ import routesAdminLivreur     from './src/routes/admin/AdminLivreurRoutes.js';
 import routesAdminUpload      from './src/routes/admin/AdminCloudinaryRoutes.js';
 import routesAdminDashboard   from './src/routes/admin/AdminDashboardRoutes.js';
 import routesAdminAvis       from './src/routes/admin/AdminAvisRoutes.js';
+import routesAdminParametres from './src/routes/admin/AdminParametresRoutes.js';
+import { getParametresPublicsControleur } from './src/controllers/admin/AdminParametresControleur.js';
+import { webhookFedapay } from './src/controllers/acheteur/CheckoutControleur.js';
 import routesVendeur          from './src/routes/vendeur/VendeurRoutes.js';
 import routesVendeurLivreur   from './src/routes/vendeur/VendeurLivreurRoutes.js';
 import routesLivreur          from './src/routes/LivreurRoutes.js';
@@ -59,6 +62,11 @@ app.use(
     credentials: true,
   })
 );
+/* Fiches produit (description jusqu'à 10 000 caractères + combinaisons) : limite
+   plus large, réservée aux routes produits authentifiées. Doit précéder le parseur global. */
+app.use(['/api/vendeur/produits', '/api/admin/produits'], express.json({ limit: '200kb' }));
+/* Événements FedaPay : contiennent l'objet transaction complet */
+app.use('/api/paiements/fedapay/webhook', express.json({ limit: '100kb' }));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
@@ -80,6 +88,9 @@ app.use('/api/admin/livreurs',         routesAdminLivreur);
 app.use('/api/admin/upload',         routesAdminUpload);
 app.use('/api/admin/dashboard',      routesAdminDashboard);
 app.use('/api/admin/avis',           routesAdminAvis);
+app.use('/api/admin/parametres',     routesAdminParametres);
+app.get('/api/parametres',           getParametresPublicsControleur); // public : devise, pays actifs
+app.post('/api/paiements/fedapay/webhook', webhookFedapay);          // public : appelé par FedaPay
 app.use('/api/vendeur',              routesVendeur);
 app.use('/api/vendeur/livreurs',     routesVendeurLivreur);
 app.use('/api/livreur',              routesLivreur);

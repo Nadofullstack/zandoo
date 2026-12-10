@@ -1,4 +1,5 @@
 import type { GroupeStatut, MethodePaiement, StatutCommande } from '../../../types/acheteur';
+import { formatMontant } from '../../../utils/montants';
 
 /**
  * Présentation des commandes côté acheteur : libellés, couleurs et formatage.
@@ -23,6 +24,7 @@ export const ONGLETS: { valeur?: GroupeStatut; libelle: string; cleCompteur: 'to
 ];
 
 export const METHODES_PAIEMENT: Record<MethodePaiement, string> = {
+  en_ligne:       'Paiement en ligne (Mobile Money / carte)',
   mobile_money:   'Mobile Money',
   carte_bancaire: 'Carte bancaire',
   virement:       'Virement',
@@ -37,10 +39,8 @@ export const MOTIFS_ANNULATION = [
   'Le délai de livraison est trop long',
 ];
 
-const nf = new Intl.NumberFormat('fr-FR');
-
-export const formatPrix = (montant: number, devise = 'XOF') =>
-  `${nf.format(Math.round(montant))} ${devise === 'XOF' ? 'FCFA' : devise}`;
+/** Montant d'une commande, dans la devise figée sur la commande (sinon celle de la plateforme) */
+export const formatPrix = (montant: number, devise?: string | null) => formatMontant(montant, devise);
 
 export const formatDate = (iso: string) =>
   new Date(iso).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });

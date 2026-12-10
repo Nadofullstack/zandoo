@@ -1,6 +1,7 @@
 import type { CommandeVendeur, StatutCommande } from '../../../types/vendeur';
 import BadgeStatutCommande from './BadgeStatutCommande';
 import BoutonsActionsCommande from './BoutonsActionsCommande';
+import { formatMontant } from '../../../utils/montants';
 
 interface Props {
   commande: CommandeVendeur;
@@ -33,7 +34,7 @@ export default function CarteCommandeMobile({
             day: '2-digit', month: 'short', year: 'numeric',
           })}
         </span>
-        <span className="font-bold text-primary text-sm">{cmd.total.toLocaleString('fr-FR')} FCFA</span>
+        <span className="font-bold text-primary text-sm">{formatMontant(cmd.total)}</span>
       </div>
 
       {/* Actions */}

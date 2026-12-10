@@ -1,12 +1,13 @@
 import mongoose from 'mongoose';
 import Favori from '../../models/Favori.js';
 import Produit from '../../models/Produit.js';
+import { idsVendeursApprouves } from '../../services/vendeursActifsService.js';
 
 /** Nombre maximum de favoris par utilisateur (protection contre les abus) */
 const MAX_FAVORIS = 500;
 
 /** Champs produit affichés dans la liste des favoris (mêmes que les cartes catalogue) */
-const CHAMPS_PRODUIT = 'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis';
+const CHAMPS_PRODUIT = 'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut moderation.statut noteMoyenne nombreAvis aCombinaisons';
 
 const erreurServeur = (res, contexte, erreur) => {
   console.error(`Erreur ${contexte}:`, erreur);
@@ -33,7 +34,7 @@ export const getMesFavoris = async (req, res) => {
           select: CHAMPS_PRODUIT,
           populate: [
             { path: 'categorie', select: 'nom slug' },
-            { path: 'vendeur',   select: 'nomEntreprise' },
+            { path: 'vendeur',   select: 'nomEntreprise statut' },
           ],
         })
         .lean(),
@@ -49,7 +50,18 @@ export const getMesFavoris = async (req, res) => {
     return res.status(200).json({
       success: true,
       data: {
-        produits: favoris.filter((f) => f.produit).map((f) => ({ ...f.produit, ajouteAuxFavorisLe: f.createdAt })),
+        /* Un favori dont le produit ou la boutique est suspendu reste listé (il
+           peut redevenir disponible) mais est signalé comme indisponible */
+        produits: favoris.filter((f) => f.produit).map((f) => {
+          const { moderation, vendeur, ...produit } = f.produit;
+          const disponible = moderation?.statut !== 'suspendu' && vendeur?.statut === 'approuve';
+          return {
+            ...produit,
+            vendeur: vendeur ? { _id: vendeur._id, nomEntreprise: vendeur.nomEntreprise } : null,
+            disponible,
+            ajouteAuxFavorisLe: f.createdAt,
+          };
+        }),
         pagination: { total, page, limite, totalPages: Math.ceil(total / limite) },
       },
     });
@@ -83,7 +95,12 @@ export const ajouterFavori = async (req, res) => {
     }
 
     const [existe, total] = await Promise.all([
-      Produit.exists({ _id: produitId, 'moderation.statut': { $ne: 'suspendu' } }),
+      /* Produit non suspendu, d'une boutique approuvée */
+      Produit.exists({
+        _id: produitId,
+        'moderation.statut': { $ne: 'suspendu' },
+        vendeur: { $in: await idsVendeursApprouves() },
+      }),
       Favori.countDocuments({ utilisateur: req.user._id }),
     ]);
     if (!existe) return res.status(404).json({ success: false, message: 'Produit introuvable.' });

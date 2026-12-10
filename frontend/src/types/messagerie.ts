@@ -43,6 +43,12 @@ export type TypeNotification =
   | 'commande_annulee'
   | 'avis_nouveau'
   | 'avis_reponse'
+  | 'moderation'
+  | 'message_nouveau'
+  | 'promotion'
+  | 'retour_stock'
+  | 'nouveaute_boutique'
+  | 'boutique_statut'
   | 'systeme';
 
 export interface Notification {

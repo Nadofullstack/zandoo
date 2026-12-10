@@ -4,7 +4,7 @@ import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement
 import { ReceiptText, ShoppingCart, UserPlus, Wallet } from 'lucide-react';
 import type { ChartData, ComparaisonUtilisateurs, KpisVentes, Periode } from '../../../services/admin/dashboardService';
 import { BadgeVariation, EtatErreur, Squelette } from './ui';
-import { COULEURS, COULEURS_ROLES, PERIODES, alpha, formatCompact, formatFCFA, formatNombre } from './theme';
+import { COULEURS, COULEURS_ROLES, PERIODES, alpha, formatCompactMontant, formatFCFA, formatNombre } from './theme';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
@@ -121,7 +121,7 @@ const KpisPrincipaux: React.FC<Props> = ({ periode, kpis, ventes, inscriptions, 
     <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
       <CarteKpi
         titre="Chiffre d'affaires"
-        valeur={`${formatCompact(actuelle.chiffreAffaires)} FCFA`}
+        valeur={formatCompactMontant(actuelle.chiffreAffaires)}
         valeurComplete={formatFCFA(actuelle.chiffreAffaires)}
         variation={variations.chiffreAffaires}
         comparaison={libComparaison}
@@ -140,7 +140,7 @@ const KpisPrincipaux: React.FC<Props> = ({ periode, kpis, ventes, inscriptions, 
       />
       <CarteKpi
         titre="Panier moyen"
-        valeur={`${formatCompact(actuelle.panierMoyen)} FCFA`}
+        valeur={formatCompactMontant(actuelle.panierMoyen)}
         valeurComplete={formatFCFA(actuelle.panierMoyen)}
         variation={variations.panierMoyen}
         comparaison={libComparaison}

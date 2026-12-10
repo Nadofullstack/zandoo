@@ -43,11 +43,12 @@ export default function DrawerCommande({ ouvert, onFermer }: Props) {
   }, [ouvert]);
 
   const confirmer = async () => {
-    if (await c.confirmer()) {
-      onFermer();
-      /* Rechargement complet : le panier (vidé par le checkout) est relu depuis l'API */
-      window.location.href = '/mes-commandes?confirmee=1';
-    }
+    const resultat = await c.confirmer();
+    if (!resultat) return;
+    onFermer();
+    /* Rechargement complet : le panier (vidé par le checkout) est relu depuis l'API.
+       Paiement en ligne : page FedaPay (ou page de retour si le lien n'a pas pu être créé). */
+    window.location.href = typeof resultat === 'string' ? resultat : '/mes-commandes?confirmee=1';
   };
 
   const indexEtape = ETAPES_CHECKOUT.indexOf(c.etape);
@@ -160,7 +161,9 @@ export default function DrawerCommande({ ouvert, onFermer }: Props) {
                   disabled={c.envoi}
                   className="flex-1 py-3.5 rounded-xl text-white font-bold text-sm bg-[#FC7701] hover:bg-[#e06900] transition-colors disabled:opacity-60 flex items-center justify-center gap-2"
                 >
-                  {c.envoi ? <><Loader2 size={16} className="animate-spin" /> Confirmation…</> : <>Confirmer · {formatPrix(c.totaux.total)}</>}
+                  {c.envoi
+                    ? <><Loader2 size={16} className="animate-spin" /> Confirmation…</>
+                    : <>{c.paiement.methode === 'en_ligne' ? 'Payer' : 'Confirmer'} · {formatPrix(c.totaux.total)}</>}
                 </button>
               )}
             </div>

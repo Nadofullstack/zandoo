@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Vendeur from '../../models/Vendeur.js';
 import Produit, { FILTRE_PRODUIT_PUBLIC } from '../../models/Produit.js';
 import Avis from '../../models/Avis.js';
+import Abonnement from '../../models/Abonnement.js';
 import Categorie from '../../models/Categorie.js';
 import { versAvisPublic } from '../../services/avisService.js';
 
@@ -18,7 +19,7 @@ import { versAvisPublic } from '../../services/avisService.js';
 
 
 const CHAMPS_CARTE_PRODUIT =
-  'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis';
+  'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis aCombinaisons';
 
 const TRIS_BOUTIQUES = {
   populaires: { nombreProduits: -1, nombreAvis: -1, _id: 1 },
@@ -159,7 +160,7 @@ export const getBoutique = async (req, res) => {
     );
     if (!boutique) return res.status(404).json({ success: false, message: 'Boutique introuvable.' });
 
-    const [stats, categories, avisStats] = await Promise.all([
+    const [stats, categories, avisStats, nombreAbonnes] = await Promise.all([
       Produit.aggregate([
         { $match: { vendeur: boutique._id, ...FILTRE_PRODUIT_PUBLIC } },
         {
@@ -182,6 +183,7 @@ export const getBoutique = async (req, res) => {
         { $match: { vendeur: boutique._id, statut: 'publie' } },
         { $group: { _id: null, moyenne: { $avg: '$note' }, total: { $sum: 1 } } },
       ]),
+      Abonnement.countDocuments({ vendeur: boutique._id }),
     ]);
 
     /* Livraison : uniquement ce qui aide l'acheteur à décider */
@@ -212,6 +214,7 @@ export const getBoutique = async (req, res) => {
           membreDepuis:    boutique.createdAt,
           nombreProduits:  stats[0]?.total ?? 0,
           enPromotion:     stats[0]?.enPromotion ?? 0,
+          nombreAbonnes,
           noteMoyenne:     avisStats[0] ? Math.round(avisStats[0].moyenne * 10) / 10 : 0,
           nombreAvis:      avisStats[0]?.total ?? 0,
           categories,

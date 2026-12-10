@@ -5,6 +5,8 @@ import { PanierProvider } from './context/PanierContext';
 import { FavorisProvider } from './context/FavorisContext';
 import { TempsReelProvider } from './context/TempsReelContext';
 import { CategoriesProvider } from './context/CategoriesContext';
+import { getParametresPublics } from './services/parametresService';
+import { definirDeviseCourante } from './utils/montants';
 import AccueilPage from './pages/acheteur/AccueilPage';
 import CataloguePage from './pages/acheteur/CataloguePage';
 import DetailProduitPage from './pages/acheteur/DetailProduitPage';
@@ -12,8 +14,10 @@ import MonComptePage from './pages/acheteur/MonComptePage';
 import PanierPage from './pages/acheteur/PanierPage';
 import MesCommandesAcheteurPage from './pages/acheteur/MesCommandesPage';
 import DetailMaCommandePage from './pages/acheteur/DetailMaCommandePage';
+import PaiementRetourPage from './pages/acheteur/PaiementRetourPage';
 import MesAdressesPage from './pages/acheteur/MesAdressesPage';
 import MesFavorisPage from './pages/acheteur/MesFavorisPage';
+import PreferencesNotificationsPage from './pages/acheteur/PreferencesNotificationsPage';
 import PromotionsAcheteurPage from './pages/acheteur/PromotionsPage';
 import BoutiquesPage from './pages/acheteur/BoutiquesPage';
 import DetailBoutiquePage from './pages/acheteur/DetailBoutiquePage';
@@ -22,6 +26,7 @@ import ContactPage from './pages/acheteur/ContactPage';
 import MessagesPage from './pages/acheteur/MessagesPage';
 import ParametresComptePage from './pages/acheteur/ParametresComptePage';
 import ModerationAvisAdmin from './pages/admin/avis/ModerationAvisAdmin';
+import ParametresPlateformeAdmin from './pages/admin/parametres/ParametresPlateformeAdmin';
 import MotDePasseOubliePage from './pages/auth/MotDePasseOubliePage';
 import ReinitialiserMotDePassePage from './pages/auth/ReinitialiserMotDePassePage';
 import VerifierEmailPage from './pages/auth/VerifierEmailPage';
@@ -81,6 +86,9 @@ function NavigationInjector() {
   return null;
 }
 
+/* Devise de la plateforme pour tous les affichages de prix (XOF par défaut en attendant) */
+getParametresPublics().then((p) => definirDeviseCourante(p.devise)).catch(() => {});
+
 export default function App() {
   return (
     <BrowserRouter>
@@ -117,8 +125,10 @@ export default function App() {
         <Route path="/mon-compte"    element={<MonComptePage />} />
         <Route path="/mes-commandes"     element={<GardeConnexion><MesCommandesAcheteurPage /></GardeConnexion>} />
         <Route path="/mes-commandes/:id" element={<GardeConnexion><DetailMaCommandePage /></GardeConnexion>} />
+        <Route path="/paiement/retour/:groupe" element={<GardeConnexion><PaiementRetourPage /></GardeConnexion>} />
         <Route path="/mes-adresses"      element={<GardeConnexion><MesAdressesPage /></GardeConnexion>} />
         <Route path="/favoris"           element={<GardeConnexion><MesFavorisPage /></GardeConnexion>} />
+        <Route path="/mon-compte/notifications" element={<GardeConnexion><PreferencesNotificationsPage /></GardeConnexion>} />
         <Route path="/parametres"        element={<GardeConnexion><ParametresComptePage /></GardeConnexion>} />
         <Route path="/messages"          element={<GardeConnexion><MessagesPage /></GardeConnexion>} />
         <Route path="/messages/:id"      element={<GardeConnexion><MessagesPage /></GardeConnexion>} />
@@ -180,6 +190,7 @@ export default function App() {
         {/* Réclamations */}
         <Route path="/admin/reclamations"     element={<GardeRouteAdmin><ListeReclamationsAdmin /></GardeRouteAdmin>} />
         <Route path="/admin/avis"             element={<GardeRouteAdmin><ModerationAvisAdmin /></GardeRouteAdmin>} />
+        <Route path="/admin/parametres"       element={<GardeRouteAdmin><ParametresPlateformeAdmin /></GardeRouteAdmin>} />
         <Route path="/admin/reclamations/:id" element={<GardeRouteAdmin><DetailReclamationAdmin /></GardeRouteAdmin>} />
 
         {/* Publicités */}

@@ -1,5 +1,6 @@
 import type { StatutCommande } from '../../../types/admin';
 import type { Periode } from '../../../services/admin/dashboardService';
+import { formatMontant, symboleDevise } from '../../../utils/montants';
 
 /**
  * Thème partagé du dashboard admin : palette, libellés et formatage.
@@ -49,7 +50,8 @@ const nf = new Intl.NumberFormat('fr-FR');
 
 export const formatNombre = (n: number): string => nf.format(Math.round(n));
 
-export const formatFCFA = (n: number): string => `${nf.format(Math.round(n))} FCFA`;
+/** Montant complet dans la devise de la plateforme (nom historique conservé) */
+export const formatFCFA = (n: number): string => formatMontant(n);
 
 /** Montant compact pour les axes et les KPI (ex: 1 250 000 → 1,25 M) */
 export const formatCompact = (n: number): string => {
@@ -58,6 +60,9 @@ export const formatCompact = (n: number): string => {
   if (abs >= 1_000)     return `${(n / 1_000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k`;
   return nf.format(n);
 };
+
+/** Montant compact suivi du symbole de la devise (ex: « 1,25 M FCFA ») */
+export const formatCompactMontant = (n: number): string => `${formatCompact(n)} ${symboleDevise()}`;
 
 export const formatDateCourte = (iso: string): string =>
   new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });

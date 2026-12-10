@@ -4,7 +4,7 @@ import type { Pagination, HistoriqueStatut } from './common';
 
 export type StatutCommande  = 'en_attente' | 'payee' | 'en_preparation' | 'expediee' | 'livree' | 'annulee';
 export type StatutPaiement  = 'en_attente' | 'paye' | 'echoue' | 'rembourse';
-export type MethodePaiement = 'mobile_money' | 'carte_bancaire' | 'virement' | 'especes' | 'autre';
+export type MethodePaiement = 'en_ligne' | 'mobile_money' | 'carte_bancaire' | 'virement' | 'especes' | 'autre';
 
 export interface LigneCommande {
   _id: string;
@@ -52,6 +52,10 @@ export interface Commande {
   remise: number;
   total: number;
   devise: string;
+  /** Commission plateforme figée au checkout (V2 ; inactive en V1) */
+  commission?: { active: boolean; taux: number; montant: number };
+  montantNetVendeur?: number | null;
+  paysVendeur?: string | null;
   adresseLivraison: AdresseCommande;
   adresseFacturation?: AdresseCommande | null;
   paiement: PaiementCommande;

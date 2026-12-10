@@ -5,6 +5,7 @@ import Produit from '../models/Produit.js';
 import Vendeur from '../models/Vendeur.js';
 import { emettreA } from '../realtime/socket.js';
 import { nomPublic } from './avisService.js';
+import { notifierNouveauMessage, marquerLuesParCle } from './notificationService.js';
 
 /**
  * Logique métier de la messagerie acheteur ⇄ boutique.
@@ -166,6 +167,19 @@ export async function envoyerMessage({ conversationId, auteurId, texte = '', pro
     });
   }
 
+  /* Cloche du destinataire : une seule notification par conversation tant qu'elle n'est pas lue */
+  const roleDestinataire = role === 'acheteur' ? 'vendeur' : 'acheteur';
+  notifierNouveauMessage({
+    destinataire:   roleDestinataire === 'vendeur' ? conversation.vendeurUtilisateur : conversation.acheteur,
+    conversationId: String(conversation._id),
+    role:           roleDestinataire,
+    nomExpediteur:  role === 'acheteur' ? nomPublic(misAJour?.acheteur?.fullName) : (misAJour?.vendeur?.nomEntreprise ?? 'La boutique'),
+    texte:          contenu,
+    aProduit:       !!produit,
+    /* Valeur lue AVANT l'incrément : 0 = c'est le premier message non lu */
+    premierNonLu:   (conversation[champNonLus] ?? 0) === 0,
+  });
+
   return { message: charge, conversation: versConversationClient(misAJour, auteurId) };
 }
 
@@ -178,6 +192,8 @@ export async function marquerConversationLue(conversationId, userId) {
   await Promise.all([
     Message.updateMany({ conversation: conversation._id, roleAuteur: roleAutre, luAt: null }, { $set: { luAt: maintenant } }),
     Conversation.updateOne({ _id: conversation._id }, { $set: { [role === 'acheteur' ? 'nonLusAcheteur' : 'nonLusVendeur']: 0 } }),
+    /* La notification « nouveau message » de cette conversation n'a plus lieu d'être */
+    marquerLuesParCle(userId, `message:${conversation._id}`),
   ]);
 
   const autre = role === 'acheteur' ? conversation.vendeurUtilisateur : conversation.acheteur;

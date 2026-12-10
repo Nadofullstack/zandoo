@@ -58,3 +58,25 @@ export async function marquerNotificationLue(id: string) {
 export async function toutMarquerLu() {
   await api.patch('/notifications/tout-lire');
 }
+
+/* ── Préférences de notification ──────────────────────────────────────────── */
+
+export type CategorieNotification = 'messages' | 'avis' | 'promotions' | 'nouveautes';
+export type CanalNotification = 'app' | 'email';
+export type PreferencesNotifications = Record<CategorieNotification, { app: boolean; email?: boolean }>;
+
+export async function getPreferencesNotifications() {
+  const { data } = await api.get('/notifications/preferences');
+  return data.data as {
+    preferences: PreferencesNotifications;
+    canaux: Record<CategorieNotification, CanalNotification[]>;
+  };
+}
+
+/** Modification partielle, ex. { promotions: { app: false } } */
+export async function modifierPreferencesNotifications(
+  changements: Partial<Record<CategorieNotification, Partial<Record<CanalNotification, boolean>>>>,
+) {
+  const { data } = await api.put('/notifications/preferences', changements);
+  return data.data.preferences as PreferencesNotifications;
+}

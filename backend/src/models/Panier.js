@@ -23,7 +23,10 @@ const ligneSchema = new mongoose.Schema(
       min: [1, 'La quantité minimum est 1'],
       max: [99, 'La quantité maximum est 99'],
     },
-    variante: { type: String, default: '' },
+    /* Combinaison choisie (produits à combinaisons) ; null sinon */
+    combinaison: { type: mongoose.Schema.Types.ObjectId, default: null },
+    /* Libellé affiché (ex. "Rouge / M") — calculé côté serveur quand une combinaison existe */
+    variante: { type: String, default: '', maxlength: 200 },
   },
   { _id: true }
 );

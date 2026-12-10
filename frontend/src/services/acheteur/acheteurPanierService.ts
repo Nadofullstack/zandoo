@@ -7,13 +7,25 @@ export async function getPanier(): Promise<ReponsePanier> {
   return data;
 }
 
-/** Ajoute un produit au panier ou incrémente la quantité. */
+export interface OptionsAjoutPanier {
+  /** Combinaison choisie (obligatoire pour un produit à combinaisons) */
+  combinaisonId?: string;
+  /** Libellé libre — uniquement pour les anciens produits sans combinaison */
+  variante?: string;
+}
+
+/** Ajoute un produit (et la combinaison choisie) au panier ou incrémente la quantité. */
 export async function ajouterAuPanier(
   produitId: string,
   quantite = 1,
-  variante = ''
+  options: OptionsAjoutPanier = {}
 ): Promise<ReponsePanier> {
-  const { data } = await api.post('/acheteur/panier', { produitId, quantite, variante });
+  const { data } = await api.post('/acheteur/panier', {
+    produitId,
+    quantite,
+    ...(options.combinaisonId ? { combinaisonId: options.combinaisonId } : {}),
+    ...(options.variante ? { variante: options.variante } : {}),
+  });
   return data;
 }
 

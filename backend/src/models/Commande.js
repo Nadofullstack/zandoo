@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { CODES_DEVISES, CODES_PAYS, DEVISE_DEFAUT, PAYS_DEFAUT } from '../config/referentiel.js';
 
 /**
  * Modèle Commande — Architecture marketplace.
@@ -28,6 +29,8 @@ const ligneCommandeSchema = new mongoose.Schema(
     photoProduit: { type: String, default: null },
     reference:    { type: String, trim: true, default: '' },
     variante:     { type: String, default: '' },
+    /* Combinaison achetée — sert à remettre le bon stock en cas d'annulation */
+    combinaison:  { type: mongoose.Schema.Types.ObjectId, default: null },
 
     quantite:     { type: Number, required: true, min: 1 },
     prixUnitaire: { type: Number, required: true, min: 0 },
@@ -45,6 +48,8 @@ const adresseSchema = new mongoose.Schema(
     rue:          { type: String, trim: true, default: '' },
     ville:       { type: String, required: true, trim: true },
     pays:         { type: String, trim: true, default: 'Bénin' },
+    /** Code ISO du pays de livraison (V2 multi-pays) */
+    codePays:     { type: String, enum: [...CODES_PAYS, null], default: PAYS_DEFAUT },
     codePostal:   { type: String, trim: true, default: '' },
     instructions: { type: String, trim: true, default: '' },
   },
@@ -56,9 +61,12 @@ const paiementSchema = new mongoose.Schema(
   {
     methode: {
       type: String,
-      enum: ['mobile_money', 'carte_bancaire', 'virement', 'especes', 'autre'],
+      /* en_ligne : payé sur la page FedaPay (Mobile Money ou carte) avant traitement */
+      enum: ['en_ligne', 'mobile_money', 'carte_bancaire', 'virement', 'especes', 'autre'],
       required: true,
     },
+    /** Passerelle utilisée pour un paiement en ligne */
+    passerelle: { type: String, enum: ['fedapay', null], default: null },
     statut: {
       type: String,
       enum: ['en_attente', 'paye', 'echoue', 'rembourse'],
@@ -66,7 +74,7 @@ const paiementSchema = new mongoose.Schema(
     },
     reference: { type: String, trim: true, default: '' }, // ID transaction passerelle
     montant:   { type: Number, min: 0, default: 0 },
-    devise:    { type: String, default: 'XOF' },
+    devise:    { type: String, enum: CODES_DEVISES, default: DEVISE_DEFAUT },
     payeAt:    { type: Date, default: null },
   },
   { _id: false }
@@ -150,7 +158,22 @@ const commandeSchema = new mongoose.Schema(
     fraisLivraison:  { type: Number, default: 0, min: 0 },
     remise:          { type: Number, default: 0, min: 0 },
     total:           { type: Number, required: true, min: 0 },
-    devise:          { type: String, default: 'XOF' },
+    devise:          { type: String, enum: CODES_DEVISES, default: DEVISE_DEFAUT },
+    /** Pays de la boutique au moment de la commande (rapports par pays en V2) */
+    paysVendeur:     { type: String, enum: [...CODES_PAYS, null], default: PAYS_DEFAUT },
+
+    /**
+     * Commission plateforme — INSTANTANÉ figé au checkout (un changement de taux
+     * ultérieur ne modifie pas les commandes passées). Module désactivé en V1 :
+     * active = false, montant = 0, le vendeur perçoit tout le sous-total.
+     */
+    commission: {
+      active:  { type: Boolean, default: false },
+      taux:    { type: Number, min: 0, default: 0 },          // en %
+      montant: { type: Number, min: 0, default: 0 },          // sur le sous-total produits
+    },
+    /** Sous-total produits revenant au vendeur (hors livraison), après commission */
+    montantNetVendeur: { type: Number, min: 0, default: null },
 
     /* ── Adresses ───────────────────────────────────────────────────── */
     adresseLivraison:   { type: adresseSchema, required: true },

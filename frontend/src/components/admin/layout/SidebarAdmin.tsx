@@ -2,7 +2,7 @@ import { NavLink, useNavigate } from 'react-router-dom';
 import {
   Store, LayoutDashboard, Package, Tag, Users,
   ShoppingCart, MessageSquare, Megaphone, FileText, BookOpen, Truck, LogOut,
-  Star,
+  Star, Settings,
 } from 'lucide-react';
 import logo from '../../../assets/logo.jpg';
 import { lireSession, logoutUser, supprimerSession } from '../../../services/auth/authService';
@@ -32,6 +32,7 @@ const LIENS_NAV: LienNav[] = [
   { vers: '/admin/publicites',      libelle: 'Publicités',      icone: Megaphone        },
   { vers: '/admin/pages-statiques', libelle: 'Pages statiques', icone: FileText         },
   { vers: '/admin/articles',        libelle: 'Blog',            icone: BookOpen         },
+  { vers: '/admin/parametres',      libelle: 'Paramètres',      icone: Settings         },
 ];
 
 /**

@@ -4,6 +4,7 @@ import { CalendarDays, MapPin, Package, Store, Tag, Truck } from 'lucide-react';
 import type { BoutiqueDetail } from '../../../types/acheteur';
 import EtoilesNote from '../../ui/EtoilesNote';
 import BoutonDiscuter from '../../messagerie/BoutonDiscuter';
+import BoutonSuivreBoutique from './BoutonSuivreBoutique';
 import { cascade, elementCascade } from '../accueil/animations';
 
 /** En-tête de la vitrine : bannière en parallaxe, identité et indicateurs de confiance. */
@@ -45,7 +46,8 @@ export default function EnTeteBoutique({ boutique: b }: { boutique: BoutiqueDeta
             </motion.div>
           </div>
 
-          <motion.div variants={elementCascade} className="sm:pb-1">
+          <motion.div variants={elementCascade} className="sm:pb-1 flex flex-wrap gap-2">
+            <BoutonSuivreBoutique slug={b.slug} nombreInitial={b.nombreAbonnes ?? 0} />
             <BoutonDiscuter vendeurId={b._id} variante="boutique" />
           </motion.div>
         </motion.div>

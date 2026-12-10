@@ -1,8 +1,65 @@
-import Produit from '../../models/Produit.js';
+import mongoose from 'mongoose';
+import Produit, { MAX_COMBINAISONS, statutStock } from '../../models/Produit.js';
 import Vendeur from '../../models/Vendeur.js';
 import Categorie from '../../models/Categorie.js';
+import { deviseDuPays } from '../../config/referentiel.js';
 import slugify from 'slugify';
 import { genererIconeCategorie } from '../acheteur/CatalogueControleur.js';
+import {
+  annoncerNouveauProduit,
+  declencherAlertesProduit,
+  instantaneAlerte,
+} from '../../services/alertesProduitService.js';
+
+/* ── Nettoyage des données de variantes envoyées par le client ──────────────
+   Seuls les champs attendus sont conservés et typés : aucun champ arbitraire
+   (ex. `cle`, `__proto__`) ne peut être injecté dans le document. */
+
+const texteCourt = (v, max = 50) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const nombreOuNull = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : NaN; // NaN → rejeté par la validation Mongoose
+};
+
+class ErreurDonnees extends Error {}
+
+/** Options : [{ nom, valeurs[] }] — noms et valeurs uniques, non vides */
+const normaliserVariantes = (brut) => {
+  if (brut === undefined) return undefined;
+  if (!Array.isArray(brut) || brut.length > 5) throw new ErreurDonnees('5 options maximum (ex. Taille, Couleur).');
+  return brut
+    .map((v) => ({
+      nom: texteCourt(v?.nom),
+      valeurs: [...new Set((Array.isArray(v?.valeurs) ? v.valeurs : []).map((x) => texteCourt(x)).filter(Boolean))].slice(0, 30),
+    }))
+    .filter((v) => v.nom);
+};
+
+/** Combinaisons : seuls les champs connus, _id conservé pour ne pas casser les paniers */
+const normaliserCombinaisons = (brut) => {
+  if (brut === undefined) return undefined;
+  if (!Array.isArray(brut)) throw new ErreurDonnees('Combinaisons invalides.');
+  if (brut.length > MAX_COMBINAISONS) throw new ErreurDonnees(`Maximum ${MAX_COMBINAISONS} combinaisons par produit.`);
+  return brut.map((c) => ({
+    ...(mongoose.isObjectIdOrHexString(c?._id) ? { _id: c._id } : {}),
+    valeurs: (Array.isArray(c?.valeurs) ? c.valeurs : []).slice(0, 5).map((v) => ({
+      nom: texteCourt(v?.nom), valeur: texteCourt(v?.valeur),
+    })),
+    reference:        texteCourt(c?.reference, 60),
+    prix:             nombreOuNull(c?.prix),
+    prixPromotionnel: nombreOuNull(c?.prixPromotionnel),
+    stock:            Number(c?.stock ?? 0),
+    photo:            typeof c?.photo === 'string' && /^https:\/\//.test(c.photo) ? c.photo.slice(0, 500) : null,
+    actif:            c?.actif !== false,
+  }));
+};
+
+/** Erreurs de validation Mongoose → message lisible (422) */
+const repondreErreurValidation = (res, erreur) => {
+  const messages = Object.values(erreur.errors ?? {}).map((e) => e.message);
+  return res.status(422).json({ success: false, message: messages[0] ?? 'Données invalides.', errors: messages });
+};
 
 /* ── Helper génération référence : AAAA-MM-JJ-NNNN ──────────────────────── */
 const genererReference = async () => {
@@ -58,14 +115,14 @@ export const getMesProduits = async (req, res) => {
       return res.status(403).json({ success: false, message: vendeurId.erreur });
     }
 
-    const { page = 1, limite = 20, statut, recherche = '' } = req.query;
+    const { page = 1, limite = 20, statut } = req.query;
+    const recherche = typeof req.query.recherche === 'string' ? req.query.recherche.trim().slice(0, 80) : '';
     const filtre = { vendeur: vendeurId };
-    if (statut) filtre.statut = statut;
-    if (recherche.trim()) {
-      filtre.$or = [
-        { nom: new RegExp(recherche.trim(), 'i') },
-        { reference: new RegExp(recherche.trim(), 'i') },
-      ];
+    if (['en_stock', 'faible', 'en_rupture'].includes(statut)) filtre.statut = statut;
+    if (recherche) {
+      /* Texte échappé : pas d'expression régulière arbitraire (ReDoS) */
+      const regex = new RegExp(recherche.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+      filtre.$or = [{ nom: regex }, { reference: regex }, { 'combinaisons.reference': regex }];
     }
 
     const saut = (Number(page) - 1) * Number(limite);
@@ -145,6 +202,10 @@ export const creerProduit = async (req, res) => {
     const slug      = await genererSlugUnique(nom);
     const reference = await genererReference();
 
+    /* Les prix sont dans la devise du pays de la boutique */
+    const boutique = await Vendeur.findById(vendeurId).select('adresse.codePays').lean();
+    const devise   = deviseDuPays(boutique?.adresse?.codePays);
+
     /* Auto-génère l'icône de la catégorie si elle n'en a pas encore */
     try {
       const cat = await Categorie.findById(categorie).select('nom icone').lean();
@@ -155,9 +216,13 @@ export const creerProduit = async (req, res) => {
       }
     } catch (_) { /* Non bloquant */ }
 
-    /* Calcul automatique du statut selon la quantité */
-    const qte = Number(quantiteDisponible);
-    const statutCalcule = qte === 0 ? 'en_rupture' : qte <= 4 ? 'faible' : 'en_stock';
+    const optionsNettoyees      = normaliserVariantes(variantes) ?? [];
+    const combinaisonsNettoyees = normaliserCombinaisons(req.body.combinaisons) ?? [];
+
+    /* Calcul automatique du statut selon la quantité
+       (avec des combinaisons, le modèle recalcule le stock à partir de celles-ci) */
+    const qte = combinaisonsNettoyees.length ? 0 : Number(quantiteDisponible);
+    const statutCalcule = statutStock(qte);
 
     const produit = await Produit.create({
       nom: nom.trim(),
@@ -167,16 +232,20 @@ export const creerProduit = async (req, res) => {
       categorie,
       vendeur: vendeurId,
       prix: Number(prix),
+      devise,
       prixPromotionnel: prixPromotionnel ? Number(prixPromotionnel) : null,
       quantiteDisponible: qte,
       enStock: qte > 0,
       photoCouverture: photoCouverture || null,
       variantesPhotos: variantesPhotos || [],
       video: video || null,
-      variantes: variantes || [],
+      variantes: optionsNettoyees,
+      combinaisons: combinaisonsNettoyees,
       attributs: attributs || [],
       statut: statutCalcule,
     });
+
+    annoncerNouveauProduit(produit); // en arrière-plan
 
     return res.status(201).json({
       success: true,
@@ -184,6 +253,8 @@ export const creerProduit = async (req, res) => {
       data: { produit },
     });
   } catch (erreur) {
+    if (erreur instanceof ErreurDonnees) return res.status(422).json({ success: false, message: erreur.message });
+    if (erreur instanceof mongoose.Error.ValidationError) return repondreErreurValidation(res, erreur);
     console.error('Erreur creerProduit vendeur:', erreur);
     if (erreur.code === 11000) {
       return res.status(409).json({ success: false, message: 'Un produit avec cette référence existe déjà.' });
@@ -234,11 +305,12 @@ export const modifierProduit = async (req, res) => {
     if (!produit) {
       return res.status(404).json({ success: false, message: 'Produit introuvable.' });
     }
+    const avant = instantaneAlerte(produit);
 
     const champs = [
       'nom', 'description', 'categorie', 'prix', 'prixPromotionnel',
       'quantiteDisponible', 'photoCouverture', 'variantesPhotos',
-      'video', 'variantes', 'attributs', 'statut',
+      'video', 'attributs', 'statut',
     ];
 
     for (const champ of champs) {
@@ -247,13 +319,21 @@ export const modifierProduit = async (req, res) => {
       }
     }
 
-    if (req.body.quantiteDisponible !== undefined) {
+    /* Options et combinaisons : nettoyées ; les _id existants sont conservés
+       pour que les paniers qui y font référence restent valides */
+    const options = normaliserVariantes(req.body.variantes);
+    if (options !== undefined) produit.variantes = options;
+    const combinaisons = normaliserCombinaisons(req.body.combinaisons);
+    if (combinaisons !== undefined) produit.combinaisons = combinaisons;
+
+    /* Avec des combinaisons, le stock et le statut sont recalculés par le modèle */
+    if (req.body.quantiteDisponible !== undefined && !produit.combinaisons.length) {
       const qteModif = Number(req.body.quantiteDisponible);
       produit.enStock = qteModif > 0;
       /* Recalcul automatique du statut si la quantité change,
          sauf si le vendeur a explicitement fourni un statut dans la même requête */
       if (req.body.statut === undefined) {
-        produit.statut = qteModif === 0 ? 'en_rupture' : qteModif <= 4 ? 'faible' : 'en_stock';
+        produit.statut = statutStock(qteModif);
       }
     }
 
@@ -263,6 +343,7 @@ export const modifierProduit = async (req, res) => {
     }
 
     await produit.save();
+    declencherAlertesProduit(avant, produit); // promo / retour en stock, en arrière-plan
 
     return res.status(200).json({
       success: true,
@@ -270,6 +351,8 @@ export const modifierProduit = async (req, res) => {
       data: { produit },
     });
   } catch (erreur) {
+    if (erreur instanceof ErreurDonnees) return res.status(422).json({ success: false, message: erreur.message });
+    if (erreur instanceof mongoose.Error.ValidationError) return repondreErreurValidation(res, erreur);
     console.error('Erreur modifierProduit vendeur:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }
@@ -318,8 +401,14 @@ export const modifierStatutProduit = async (req, res) => {
       });
     }
 
+    const filtreProduit = { _id: req.params.id, vendeur: vendeurId };
+    const precedent = await Produit.findOne(filtreProduit).select('prix prixPromotionnel combinaisons statut quantiteDisponible moderation').lean();
+    if (!precedent) {
+      return res.status(404).json({ success: false, message: 'Produit introuvable.' });
+    }
+
     const produit = await Produit.findOneAndUpdate(
-      { _id: req.params.id, vendeur: vendeurId },
+      filtreProduit,
       { statut, enStock: statut !== 'en_rupture' },
       { returnDocument: 'after', runValidators: true }
     ).populate('categorie', 'nom slug').lean();
@@ -327,6 +416,7 @@ export const modifierStatutProduit = async (req, res) => {
     if (!produit) {
       return res.status(404).json({ success: false, message: 'Produit introuvable.' });
     }
+    declencherAlertesProduit(instantaneAlerte(precedent), produit);
 
     return res.status(200).json({
       success: true,
@@ -350,23 +440,36 @@ export const mettreAJourStock = async (req, res) => {
       return res.status(403).json({ success: false, message: vendeurId.erreur });
     }
 
-    const { quantiteDisponible } = req.body;
+    const { quantiteDisponible, combinaisonId } = req.body ?? {};
     if (quantiteDisponible === undefined || !Number.isInteger(Number(quantiteDisponible)) || Number(quantiteDisponible) < 0) {
       return res.status(422).json({ success: false, message: 'Quantité invalide (entier ≥ 0).' });
     }
-
     const qte = Number(quantiteDisponible);
-    const statut = qte === 0 ? 'en_rupture' : qte <= 5 ? 'faible' : 'en_stock';
 
-    const produit = await Produit.findOneAndUpdate(
-      { _id: req.params.id, vendeur: vendeurId },
-      { quantiteDisponible: qte, enStock: qte > 0, statut },
-      { returnDocument: 'after', runValidators: true }
-    ).lean();
-
-    if (!produit) {
+    const doc = await Produit.findOne({ _id: req.params.id, vendeur: vendeurId });
+    if (!doc) {
       return res.status(404).json({ success: false, message: 'Produit introuvable.' });
     }
+    const avant = instantaneAlerte(doc);
+
+    if (doc.combinaisons.length) {
+      /* Produit à combinaisons : le stock se règle combinaison par combinaison */
+      const combinaison = mongoose.isObjectIdOrHexString(combinaisonId) ? doc.combinaisons.id(combinaisonId) : null;
+      if (!combinaison) {
+        return res.status(422).json({
+          success: false,
+          message: 'Ce produit a des combinaisons : modifiez le stock de chaque combinaison.',
+        });
+      }
+      combinaison.stock = qte;
+    } else {
+      doc.quantiteDisponible = qte;
+      doc.enStock = qte > 0;
+      doc.statut = statutStock(qte);
+    }
+    await doc.save(); // le modèle recalcule le stock global des combinaisons
+    declencherAlertesProduit(avant, doc);
+    const produit = doc.toObject();
 
     return res.status(200).json({
       success: true,
@@ -374,6 +477,7 @@ export const mettreAJourStock = async (req, res) => {
       data: { produit },
     });
   } catch (erreur) {
+    if (erreur instanceof mongoose.Error.ValidationError) return repondreErreurValidation(res, erreur);
     console.error('Erreur mettreAJourStock:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }

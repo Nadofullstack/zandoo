@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import Avis from '../../models/Avis.js';
 import Produit from '../../models/Produit.js';
+import Vendeur from '../../models/Vendeur.js';
+import { notifierNouvelAvis } from '../../services/notificationService.js';
 import {
   recalculerNoteProduitSansErreur,
   resumeNotesProduit,
@@ -148,7 +150,7 @@ export const creerAvis = async (req, res) => {
     try { saisie = lireSaisie(req.body); } catch (e) { return res.status(422).json({ success: false, message: e.message }); }
 
     const [produit, commande, existant] = await Promise.all([
-      Produit.findById(produitId).select('vendeur').lean(),
+      Produit.findById(produitId).select('vendeur nom').lean(),
       trouverCommandeLivree(req.user._id, produitId),
       Avis.exists({ acheteur: req.user._id, produit: produitId }),
     ]);
@@ -168,6 +170,17 @@ export const creerAvis = async (req, res) => {
     });
 
     recalculerNoteProduitSansErreur(produitId);
+
+    /* Prévient la boutique (best-effort, n'attend pas) */
+    Vendeur.findById(produit.vendeur).select('utilisateur').lean()
+      .then((v) => v && notifierNouvelAvis({
+        vendeurUtilisateur: v.utilisateur,
+        nomProduit:  produit.nom,
+        note:        avis.note,
+        commentaire: avis.commentaire,
+      }))
+      .catch(() => {});
+
     return res.status(201).json({ success: true, message: 'Merci pour votre avis !', data: { avis } });
   } catch (erreur) {
     if (erreur?.code === 11000) {

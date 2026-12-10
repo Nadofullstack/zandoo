@@ -1,8 +1,8 @@
 /* ─── Types espace vendeur ─────────────────────────────────────────────── */
 
-import type { StatutProduit, VarianteProduit, VariantePhoto } from '../admin/produit';
+import type { StatutProduit, VarianteProduit, VariantePhoto, CombinaisonProduit } from '../admin/produit';
 
-export type { StatutProduit, VarianteProduit, VariantePhoto };
+export type { StatutProduit, VarianteProduit, VariantePhoto, CombinaisonProduit };
 
 /* ── Inscription / statut ─────────────────────────────────────────────── */
 
@@ -102,6 +102,8 @@ export interface ProduitVendeur {
   quantiteDisponible: number;
   enStock: boolean;
   variantes: VarianteProduit[];
+  /** Combinaisons avec stock propre ; si présentes, quantiteDisponible en est la somme */
+  combinaisons?: CombinaisonProduit[];
   statut: StatutProduit;
   /** Suspension éventuelle par l'administration (le produit n'est alors plus visible) */
   moderation?: { statut: 'actif' | 'suspendu'; motif?: string; modifieAt?: string | null };

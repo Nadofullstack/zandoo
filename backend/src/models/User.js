@@ -92,6 +92,22 @@ const userSchema = new mongoose.Schema(
       validate: [(v) => v.length <= MAX_ADRESSES, `Maximum ${MAX_ADRESSES} adresses.`],
     },
 
+    /* ── Préférences de notification (voir CATEGORIES_NOTIFICATION) ──
+       Champ absent (anciens comptes) = valeurs par défaut. Les notifications
+       de commande et de compte ne sont pas désactivables. */
+    preferencesNotifications: {
+      type: new mongoose.Schema(
+        {
+          messages:   { app: { type: Boolean, default: true }, email: { type: Boolean, default: true } },
+          avis:       { app: { type: Boolean, default: true }, email: { type: Boolean, default: false } },
+          promotions: { app: { type: Boolean, default: true } },
+          nouveautes: { app: { type: Boolean, default: true } },
+        },
+        { _id: false },
+      ),
+      default: () => ({}),
+    },
+
     /* ── Sécurité du compte ───────────────────────────────────────
        versionSession est inscrite dans chaque JWT : l'incrémenter invalide
        immédiatement toutes les sessions ouvertes (changement de mot de passe,

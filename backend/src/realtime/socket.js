@@ -77,6 +77,16 @@ export function emettreA(userId, evenement, donnees) {
 }
 
 /**
+ * L'utilisateur a-t-il au moins une connexion temps réel ouverte (onglet, appli) ?
+ * Sert à n'envoyer un e-mail que s'il n'est pas déjà devant ZANDOO.
+ * (Avec plusieurs instances + adaptateur Redis, utiliser io.in(salle).fetchSockets().)
+ */
+export function estEnLigne(userId) {
+  if (!io || !userId) return false;
+  return (io.sockets.adapter.rooms.get(salleUtilisateur(String(userId)))?.size ?? 0) > 0;
+}
+
+/**
  * Ferme toutes les connexions temps réel d'un utilisateur (après révocation de ses sessions).
  * Les clients se reconnectent automatiquement : seul celui qui détient le nouveau cookie est accepté.
  */

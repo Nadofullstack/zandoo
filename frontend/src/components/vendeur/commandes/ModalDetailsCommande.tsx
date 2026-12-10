@@ -4,8 +4,10 @@ import {
 } from 'lucide-react';
 import type { CommandeVendeur } from '../../../types/vendeur';
 import BadgeStatutCommande from './BadgeStatutCommande';
+import { formatMontant } from '../../../utils/montants';
 
 const METHODES_PAIEMENT: Record<string, string> = {
+  en_ligne:       'Payé en ligne (FedaPay)',
   mobile_money:   'Mobile Money',
   carte_bancaire: 'Carte bancaire',
   virement:       'Virement',
@@ -99,14 +101,14 @@ export default function ModalDetailsCommande({ commande, onFermer }: Props) {
                     <div className="flex-1 min-w-0">
                       <p className="font-medium text-primary text-sm truncate">{nomAffiche}</p>
                       <p className="text-xs text-[#74777d]">
-                        {ligne.quantite} × {ligne.prixUnitaire.toLocaleString('fr-FR')} FCFA
+                        {ligne.quantite} × {formatMontant(ligne.prixUnitaire)}
                       </p>
                       {ligne.variante && (
                         <p className="text-xs text-[#74777d] italic">{ligne.variante}</p>
                       )}
                     </div>
                     <p className="font-semibold text-primary text-sm whitespace-nowrap">
-                      {ligne.sousTotal.toLocaleString('fr-FR')} FCFA
+                      {formatMontant(ligne.sousTotal)}
                     </p>
                   </div>
                 );
@@ -167,23 +169,23 @@ export default function ModalDetailsCommande({ commande, onFermer }: Props) {
             <div className="bg-gray-50 rounded-xl p-4 space-y-2 text-sm">
               <div className="flex justify-between text-[#74777d]">
                 <span>Sous-total</span>
-                <span>{(cmd.sousTotal ?? commande.total).toLocaleString('fr-FR')} FCFA</span>
+                <span>{formatMontant(cmd.sousTotal ?? commande.total)}</span>
               </div>
               {cmd.fraisLivraison > 0 && (
                 <div className="flex justify-between text-[#74777d]">
                   <span>Frais de livraison</span>
-                  <span>{cmd.fraisLivraison.toLocaleString('fr-FR')} FCFA</span>
+                  <span>{formatMontant(cmd.fraisLivraison)}</span>
                 </div>
               )}
               {cmd.remise > 0 && (
                 <div className="flex justify-between text-green-600">
                   <span>Remise</span>
-                  <span>-{cmd.remise.toLocaleString('fr-FR')} FCFA</span>
+                  <span>-{formatMontant(cmd.remise)}</span>
                 </div>
               )}
               <div className="flex justify-between font-bold text-primary pt-2 border-t border-gray-200">
                 <span>Total</span>
-                <span>{commande.total.toLocaleString('fr-FR')} FCFA</span>
+                <span>{formatMontant(commande.total)}</span>
               </div>
             </div>
           </section>

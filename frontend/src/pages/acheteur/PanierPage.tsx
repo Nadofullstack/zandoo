@@ -2,15 +2,12 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ShoppingCart, Minus, Plus, Trash2, ImageOff,
-  ArrowLeft, Loader2, ShoppingBag,
+  ArrowLeft, Loader2, ShoppingBag, AlertTriangle,
 } from 'lucide-react';
 import AcheteurLayout from '../../components/acheteur/layout/AcheteurLayout';
 import DrawerCommande from '../../components/acheteur/panier/DrawerCommande';
 import { usePanier } from '../../context/PanierContext';
-
-function formatPrix(prix: number): string {
-  return new Intl.NumberFormat('fr-FR').format(prix) + ' FCFA';
-}
+import { formatMontant as formatPrix } from '../../utils/montants';
 
 export default function PanierPage() {
   const {
@@ -25,6 +22,9 @@ export default function PanierPage() {
   const [drawerOuvert, setDrawerOuvert] = useState(false);
 
   const lignes = panier?.lignes ?? [];
+  /* Articles achetables (produit / boutique actifs) — seuls comptés dans le récapitulatif */
+  const lignesDisponibles = lignes.filter((l) => l.disponible !== false);
+  const nbIndisponibles = lignes.length - lignesDisponibles.length;
 
   /* ── Squelette chargement ───────────────────────── */
   if (chargement) {
@@ -112,17 +112,20 @@ export default function PanierPage() {
           <div className="lg:col-span-2 space-y-3">
             {lignes.map((ligne) => {
               const produit = ligne.produit;
-              const prixUnitaire = produit.prixPromotionnel ?? produit.prix;
-              const aPromo = !!produit.prixPromotionnel && produit.prixPromotionnel < produit.prix;
+              /* Prix et stock réels de la ligne (combinaison comprise), calculés par le serveur */
+              const prixUnitaire = ligne.prixUnitaire ?? produit.prixPromotionnel ?? produit.prix;
+              const stockLigne   = ligne.stockDisponible ?? produit.quantiteDisponible;
+              const aPromo = !ligne.combinaison && prixUnitaire < produit.prix;
               const enChargement = lignesEnChargement.has(ligne._id);
               const sousTotal = prixUnitaire * ligne.quantite;
+              const indisponible = ligne.disponible === false;
 
               return (
                 <div
                   key={ligne._id}
-                  className={`flex gap-3 sm:gap-4 p-3 sm:p-4 bg-white rounded-2xl border border-gray-100 transition-opacity ${
-                    enChargement ? 'opacity-50 pointer-events-none' : ''
-                  }`}
+                  className={`flex gap-3 sm:gap-4 p-3 sm:p-4 rounded-2xl border transition-opacity ${
+                    indisponible ? 'bg-red-50/40 border-red-100' : 'bg-white border-gray-100'
+                  } ${enChargement ? 'opacity-50 pointer-events-none' : ''}`}
                 >
                   {/* Photo */}
                   <Link
@@ -157,6 +160,12 @@ export default function PanierPage() {
                         </p>
                         {ligne.variante && (
                           <p className="text-xs text-gray-400 mt-0.5">{ligne.variante}</p>
+                        )}
+                        {indisponible && (
+                          <p className="flex items-start gap-1 text-xs font-medium text-red-500 mt-1">
+                            <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                            {ligne.raisonIndisponible ?? 'Article indisponible.'}
+                          </p>
                         )}
                       </div>
                       {/* Bouton supprimer */}
@@ -193,7 +202,7 @@ export default function PanierPage() {
                         </span>
                         <button
                           onClick={() => modifierQuantite(ligne._id, ligne.quantite + 1)}
-                          disabled={enChargement || ligne.quantite >= produit.quantiteDisponible}
+                          disabled={enChargement || indisponible || ligne.quantite >= stockLigne}
                           className="w-8 h-8 flex items-center justify-center rounded-lg text-gray-600 hover:bg-white hover:shadow-sm transition-all disabled:opacity-30"
                           aria-label="Augmenter"
                         >
@@ -202,8 +211,8 @@ export default function PanierPage() {
                       </div>
 
                       {/* Prix */}
-                      <div className="text-right">
-                        <span className="font-black text-[#011023]">{formatPrix(sousTotal)}</span>
+                      <div className={`text-right ${indisponible ? 'opacity-50' : ''}`}>
+                        <span className={`font-black text-[#011023] ${indisponible ? 'line-through' : ''}`}>{formatPrix(sousTotal)}</span>
                         {aPromo && (
                           <p className="text-xs text-gray-400 line-through">
                             {formatPrix(produit.prix * ligne.quantite)}
@@ -223,8 +232,8 @@ export default function PanierPage() {
 
             {/* Lignes résumé */}
             <div className="space-y-3 mb-5">
-              {lignes.map((ligne) => {
-                const prixUnitaire = ligne.produit.prixPromotionnel ?? ligne.produit.prix;
+              {lignesDisponibles.map((ligne) => {
+                const prixUnitaire = ligne.prixUnitaire ?? ligne.produit.prixPromotionnel ?? ligne.produit.prix;
                 return (
                   <div key={ligne._id} className="flex justify-between text-sm">
                     <span className="text-gray-500 truncate flex-1 pr-2">
@@ -252,10 +261,19 @@ export default function PanierPage() {
               </div>
             </div>
 
+            {nbIndisponibles > 0 && (
+              <p role="alert" className="flex items-start gap-1.5 text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2 mb-3">
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                {nbIndisponibles} article{nbIndisponibles > 1 ? 's' : ''} indisponible{nbIndisponibles > 1 ? 's' : ''} :
+                retirez-{nbIndisponibles > 1 ? 'les' : 'le'} pour passer commande.
+              </p>
+            )}
+
             {/* Bouton passer commande */}
             <button
               onClick={() => setDrawerOuvert(true)}
-              className="cursor-pointer w-full py-4 rounded-xl text-white font-bold text-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#FC7701]/30 flex items-center justify-center gap-2"
+              disabled={nbIndisponibles > 0}
+              className="cursor-pointer w-full py-4 rounded-xl text-white font-bold text-sm transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#FC7701]/30 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:translate-y-0 disabled:hover:shadow-none"
               style={{ background: 'linear-gradient(to right, #FC8900, #FC7700)' }}
             >
               <ShoppingCart size={18} />

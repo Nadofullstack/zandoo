@@ -139,7 +139,8 @@ export function useCheckout({ ouvert, nomParDefaut = '', telephoneParDefaut = ''
   };
 
   /* ── Validation finale ──────────────────────────────────────────────────── */
-  const confirmer = async () => {
+  /** true = commande passée ; string = adresse où rediriger (page de paiement) ; false = échec */
+  const confirmer = async (): Promise<boolean | string> => {
     if (!choixAdresse || !paiement.methode) return;
     setEnvoi(true);
     setErreur(null);
@@ -155,11 +156,16 @@ export function useCheckout({ ouvert, nomParDefaut = '', telephoneParDefaut = ''
         adresse = { adresseLivraison: choixAdresse.champs };
       }
 
-      await passerCommande({
+      const reponse = await passerCommande({
         ...adresse,
         livraisons,
         paiement: { methode: paiement.methode, ...(paiement.methode === 'mobile_money' ? { numeroMobile: paiement.numeroMobile.trim() } : {}) },
       });
+      /* Paiement en ligne : où envoyer l'acheteur ensuite */
+      if (paiement.methode === 'en_ligne') {
+        const { urlPaiement, groupeCommandeId } = reponse.data;
+        return urlPaiement ?? `/paiement/retour/${groupeCommandeId}`;
+      }
       return true;
     } catch (e) {
       setErreur(e instanceof Error ? e.message : 'La commande a échoué. Veuillez réessayer.');

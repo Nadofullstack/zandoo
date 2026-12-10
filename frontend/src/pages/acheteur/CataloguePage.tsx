@@ -1,26 +1,24 @@
-import { useEffect } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal } from 'lucide-react';
+import { useParams } from 'react-router-dom';
+import { SlidersHorizontal, Loader2 } from 'lucide-react';
 import AcheteurLayout from '../../components/acheteur/layout/AcheteurLayout';
 import FiltresCatalogue from '../../components/acheteur/catalogue/FiltresCatalogue';
 import GrilleProduits from '../../components/acheteur/catalogue/GrilleProduits';
 import PaginationCatalogue from '../../components/acheteur/catalogue/PaginationCatalogue';
 import { useCatalogue } from '../../hooks/acheteur/useCatalogue';
-import type { TriCatalogue } from '../../types/acheteur';
 
 export default function CataloguePage() {
-  const [searchParams] = useSearchParams();
   /* /catalogue/categorie/:slug — le serveur accepte un slug ou un identifiant */
   const { slug } = useParams<{ slug?: string }>();
-  const { produits, pagination, chargement, erreur, filtre, setFiltre } = useCatalogue();
+  /* Les filtres vivent dans l'URL : la barre de recherche du haut, les liens
+     partagés et le bouton « précédent » mettent tous la page à jour. */
+  const {
+    produits, pagination, chargement, actualisation, erreur, filtre, setFiltre, reinitialiser,
+  } = useCatalogue(slug);
 
-  /* Sync params URL → filtres au montage */
-  useEffect(() => {
-    const q   = searchParams.get('q') ?? '';
-    const cat = slug ?? searchParams.get('categorie') ?? '';
-    if (q || cat) setFiltre({ recherche: q, categorie: cat });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug]);
+  const changerPage = (page: number) => {
+    setFiltre({ page });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <AcheteurLayout>
@@ -38,9 +36,10 @@ export default function CataloguePage() {
                 : 'Tous les produits'}
             </h1>
             {pagination && (
-              <p className="text-gray-400 mt-1 text-sm flex items-center gap-1.5">
-                <SlidersHorizontal size={14} />
+              <p className="text-gray-400 mt-1 text-sm flex items-center gap-1.5" aria-live="polite">
+                {actualisation ? <Loader2 size={14} className="animate-spin" /> : <SlidersHorizontal size={14} />}
                 {pagination.total} produit(s) trouvé(s)
+                {filtre.ville && <> à {filtre.ville}</>}
               </p>
             )}
           </div>
@@ -52,17 +51,27 @@ export default function CataloguePage() {
               prixMin={filtre.prixMin}
               prixMax={filtre.prixMax}
               categorieActive={filtre.categorie}
-              onChangeTri={(tri: TriCatalogue) => setFiltre({ tri, page: 1 })}
-              onChangePrix={(min, max) => setFiltre({ prixMin: min, prixMax: max, page: 1 })}
-              onChangeCategorie={(id) => setFiltre({ categorie: id, page: 1 })}
+              vendeur={filtre.vendeur}
+              ville={filtre.ville}
+              rechercheActive={!!filtre.recherche}
+              onChangeTri={(tri) => setFiltre({ tri })}
+              onChangePrix={(min, max) => setFiltre({ prixMin: min, prixMax: max }, { remplacer: true })}
+              onChangeCategorie={(id) => setFiltre({ categorie: id })}
+              onChangeVendeur={(vendeur) => setFiltre({ vendeur })}
+              onChangeVille={(ville) => setFiltre({ ville })}
+              onReinitialiser={reinitialiser}
             />
 
-            <div className="flex-1 min-w-0">
+            {/* Pendant une mise à jour, les résultats précédents restent visibles (pas de flash) */}
+            <div
+              className={`flex-1 min-w-0 transition-opacity duration-200 ${actualisation ? 'opacity-60' : ''}`}
+              aria-busy={chargement || actualisation}
+            >
               <GrilleProduits produits={produits} chargement={chargement} erreur={erreur} />
               {pagination && (
                 <PaginationCatalogue
                   pagination={pagination}
-                  onChangerPage={(page) => setFiltre({ page })}
+                  onChangerPage={changerPage}
                 />
               )}
             </div>

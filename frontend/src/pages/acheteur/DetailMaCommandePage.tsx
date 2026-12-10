@@ -146,6 +146,15 @@ export default function DetailMaCommandePage() {
                     <span className="flex-1 text-gray-700">{METHODES_PAIEMENT[commande.paiement.methode]}</span>
                     <span className="text-xs font-semibold text-gray-500">{LIBELLES_PAIEMENT[commande.paiement.statut]}</span>
                   </div>
+                  {/* Paiement en ligne pas encore réglé : la boutique n'a pas encore reçu la commande */}
+                  {commande.paiement.methode === 'en_ligne' && commande.paiement.statut !== 'paye' && commande.statut === 'en_attente' && (
+                    <Link
+                      to={`/paiement/retour/${commande.groupeCommandeId}`}
+                      className="mt-3 flex items-center justify-center gap-2 py-3 rounded-xl text-white font-bold text-sm bg-[#FC7701] hover:bg-[#e06900] transition-colors"
+                    >
+                      <CreditCard size={16} /> Payer maintenant
+                    </Link>
+                  )}
                 </Bloc>
 
                 <Bloc titre={commande.livraison?.mode === 'retrait' ? 'Retrait en boutique' : 'Livraison à domicile'}>

@@ -9,10 +9,8 @@ import {
   marquerLivree,
   type CommandeLivreur,
 } from '../../services/livreur/livreurDashboardService';
+import { formatMontant as formatPrix } from '../../utils/montants';
 
-function formatPrix(prix: number) {
-  return new Intl.NumberFormat('fr-FR').format(prix) + ' FCFA';
-}
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('fr-FR', {
     day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',

@@ -1,6 +1,7 @@
 import { ShoppingBag, Clock, PackageCheck, Truck, CheckCircle2, TrendingUp } from 'lucide-react';
 import CarteStatistique from '../../admin/modal/CarteStatistique';
 import type { StatistiquesCommandesVendeur } from '../../../types/vendeur';
+import { symboleDevise } from '../../../utils/montants';
 
 interface Props {
   statistiques: StatistiquesCommandesVendeur;
@@ -48,7 +49,7 @@ export default function KpisCommandes({ statistiques }: Props) {
           valeur={statistiques.chiffreAffaires}
           icone={TrendingUp}
           couleur="success"
-          sousTitre="FCFA"
+          sousTitre={symboleDevise()}
         />
       </div>
     </section>

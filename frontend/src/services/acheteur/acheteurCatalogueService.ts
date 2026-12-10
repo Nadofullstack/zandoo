@@ -7,8 +7,22 @@ import type {
   ReponsePromotions,
 } from '../../types/acheteur';
 
-export async function getProduits(filtres?: FiltresCatalogue): Promise<ReponseListeProduits> {
-  const { data } = await api.get('/acheteur/produits', { params: filtres });
+/** Retire les paramètres vides pour garder des URL d'API propres */
+const nettoyer = <T extends object>(params: T = {} as T) =>
+  Object.fromEntries(Object.entries(params).filter(([, v]) => v !== undefined && v !== '' && v !== null));
+
+/**
+ * Catalogue : recherche, catégorie, boutique, ville, prix, tri, pagination.
+ * `signal` permet d'annuler une requête devenue obsolète (filtres modifiés entre-temps).
+ */
+export async function getProduits(filtres?: FiltresCatalogue, signal?: AbortSignal): Promise<ReponseListeProduits> {
+  const { data } = await api.get('/acheteur/produits', { params: nettoyer(filtres), signal });
+  return data;
+}
+
+/** Valeurs proposées dans les filtres (villes des boutiques actives) */
+export async function getFiltresCatalogue(): Promise<{ success: boolean; data: { villes: string[] } }> {
+  const { data } = await api.get('/acheteur/produits/filtres');
   return data;
 }
 

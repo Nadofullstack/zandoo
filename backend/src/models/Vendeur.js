@@ -1,5 +1,8 @@
 import mongoose from 'mongoose';
 import slugify from 'slugify';
+import {
+  CODES_PAYS, PAYS, PAYS_DEFAUT, TAUX_COMMISSION_MAX, codePaysDepuis,
+} from '../config/referentiel.js';
 
 /**
  * Modèle Vendeur — profil vendeur lié à un Utilisateur (User).
@@ -79,6 +82,16 @@ const vendeurSchema = new mongoose.Schema(
       rue:  { type: String, trim: true },
       ville: { type: String, trim: true },
       pays:  { type: String, trim: true, default: 'Bénin' },
+      /** Code ISO du pays (V2 multi-pays), déduit du nom si absent — voir config/referentiel.js */
+      codePays: { type: String, enum: CODES_PAYS, default: PAYS_DEFAUT },
+    },
+
+    /**
+     * Commission propre à la boutique (V2). null = taux par défaut de la plateforme.
+     * Sans effet tant que le module « commission » est désactivé.
+     */
+    commission: {
+      taux: { type: Number, min: 0, max: TAUX_COMMISSION_MAX, default: null },
     },
 
     /* Contact */
@@ -187,10 +200,22 @@ vendeurSchema.statics.genererSlugUnique = async function (nom, idExclu = null) {
 };
 
 vendeurSchema.pre('validate', async function () {
+  /* Code pays cohérent avec le nom saisi (« Togo » → TG) ; nom normalisé ensuite */
+  if (this.isModified('adresse.pays') || !this.adresse?.codePays) {
+    const code = codePaysDepuis(this.adresse?.pays);
+    if (code) {
+      this.set('adresse.codePays', code);
+      this.set('adresse.pays', PAYS[code].nom);
+    }
+  }
   if (!this.slug && this.nomEntreprise) {
     this.slug = await this.constructor.genererSlugUnique(this.nomEntreprise, this._id);
   }
 });
+
+/* Recherche catalogue : boutiques approuvées, filtrées par ville */
+vendeurSchema.index({ statut: 1, 'adresse.ville': 1 });
+vendeurSchema.index({ statut: 1, 'adresse.codePays': 1 });
 
 const Vendeur = mongoose.model('Vendeur', vendeurSchema);
 export default Vendeur;

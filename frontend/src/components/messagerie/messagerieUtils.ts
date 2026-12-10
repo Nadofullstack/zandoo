@@ -1,8 +1,8 @@
 /** Utilitaires d'affichage de la messagerie (dates, prix, aperçus). */
 
-const nf = new Intl.NumberFormat('fr-FR');
+import { formatMontant } from '../../utils/montants';
 
-export const formatPrixMessage = (montant: number) => `${nf.format(Math.round(montant))} FCFA`;
+export const formatPrixMessage = (montant: number, devise?: string | null) => formatMontant(montant, devise);
 
 export const formatHeure = (iso: string) =>
   new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });

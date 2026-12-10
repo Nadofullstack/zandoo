@@ -54,7 +54,7 @@ export const validerCheckout = [
     .withMessage('Mode de livraison invalide (domicile ou retrait).'),
 
   body('paiement.methode')
-    .isIn(['mobile_money', 'carte_bancaire', 'virement', 'especes', 'autre'])
+    .isIn(['en_ligne', 'mobile_money', 'especes'])
     .withMessage('Méthode de paiement invalide.'),
 
   body('notesClient')

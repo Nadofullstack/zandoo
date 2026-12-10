@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { checkout, getOptionsLivraison } from '../../controllers/acheteur/CheckoutControleur.js';
+import {
+  checkout,
+  getOptionsLivraison,
+  relancerPaiement,
+  verifierPaiement,
+} from '../../controllers/acheteur/CheckoutControleur.js';
 import {
   getMesCommandes,
   getCommandeParId,
@@ -37,6 +42,12 @@ routeur.post('/checkout/options-livraison', validerOptionsLivraison, gererErreur
 
 /* POST /api/acheteur/checkout — passage en caisse */
 routeur.post('/checkout', validerCheckout, gererErreurs, checkout);
+
+/* POST /api/acheteur/paiements/:groupeCommandeId — lien de paiement FedaPay (nouvel essai) */
+routeur.post('/paiements/:groupeCommandeId', validerGroupeCommandeId, gererErreurs, relancerPaiement);
+
+/* GET  /api/acheteur/paiements/:groupeCommandeId/verifier?id=… — retour depuis FedaPay */
+routeur.get('/paiements/:groupeCommandeId/verifier', validerGroupeCommandeId, gererErreurs, verifierPaiement);
 
 /* GET  /api/acheteur/commandes — mes commandes */
 routeur.get('/commandes', validerFiltresCommandesAcheteur, gererErreurs, getMesCommandes);

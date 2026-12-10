@@ -7,6 +7,7 @@ import ModalConfirmation from '../../../components/admin/modal/ModalConfirmation
 import Alert from '../../../components/ui/Alert';
 import { getCommandeParId, modifierStatutCommande, modifierNotesCommande } from '../../../services/admin/adminCommandeService';
 import type { Commande, StatutCommande } from '../../../types/admin';
+import { formatMontant } from '../../../utils/montants';
 
 /* Transitions disponibles selon le statut actuel */
 const TRANSITIONS: Record<StatutCommande, { statut: StatutCommande; libelle: string; variante: 'success' | 'danger' | 'warning' }[]> = {
@@ -222,6 +223,20 @@ export default function DetailCommandeAdmin() {
                 <span>Total</span>
                 <span>{commande.total.toLocaleString('fr-FR')} {commande.devise}</span>
               </div>
+
+              {/* Commission (V2) : affichée seulement si elle a été calculée sur cette commande */}
+              {commande.commission?.active && (
+                <div className="mt-2 pt-2 border-t border-dashed border-gray-200 space-y-1 text-sm">
+                  <div className="flex justify-between text-[#74777d]">
+                    <span>Commission ZANDOO ({commande.commission.taux} %)</span>
+                    <span>{formatMontant(commande.commission.montant, commande.devise)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold text-primary">
+                    <span>Net vendeur (hors livraison)</span>
+                    <span>{formatMontant(commande.montantNetVendeur ?? commande.sousTotal, commande.devise)}</span>
+                  </div>
+                </div>
+              )}
             </div>
           </section>
 

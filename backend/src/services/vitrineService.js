@@ -1,4 +1,5 @@
-import Produit, { FILTRE_PRODUIT_PUBLIC } from '../models/Produit.js';
+import Produit, { estSuspendu } from '../models/Produit.js';
+import { filtreProduitsPublics } from './vendeursActifsService.js';
 import Publicite from '../models/Publicite.js';
 
 /**
@@ -10,7 +11,7 @@ import Publicite from '../models/Publicite.js';
 export const EMPLACEMENTS_ACCUEIL = ['accueil_haut', 'accueil_milieu'];
 
 const CHAMPS_CARTE_PRODUIT =
-  'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis';
+  'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis aCombinaisons';
 
 /** Forme publique d'une campagne (lien et visuel résolus selon son type). */
 function versPublicitePublique(pub) {
@@ -58,15 +59,26 @@ export async function getPublicitesAccueil() {
     dateFin:     { $gte: maintenant },
   })
     .select('type emplacement imageUrl lienCible texteAlt accroche description libelleBouton produit vendeur ordre')
-    .populate('produit', 'nom slug photoCouverture prix prixPromotionnel statut')
+    .populate({
+      path: 'produit',
+      select: 'nom slug photoCouverture prix prixPromotionnel statut moderation vendeur',
+      populate: { path: 'vendeur', select: 'statut' },
+    })
     .populate('vendeur', 'nomEntreprise slug logo banniere statut')
     .sort({ ordre: 1, createdAt: -1 })
     .limit(20)
     .lean();
 
+  /* Produit mis en avant : en stock, non suspendu, boutique approuvée */
+  const produitDiffusable = (produit) =>
+    !!produit
+    && produit.statut !== 'en_rupture'
+    && !estSuspendu(produit)
+    && produit.vendeur?.statut === 'approuve';
+
   const publiques = pubs
     /* Le produit ou la boutique mis en avant doit toujours être disponible */
-    .filter((p) => !(p.type === 'mise_en_avant_produit' && (!p.produit || p.produit.statut === 'en_rupture')))
+    .filter((p) => !(p.type === 'mise_en_avant_produit' && !produitDiffusable(p.produit)))
     .filter((p) => !(p.type === 'mise_en_avant_vendeur' && (!p.vendeur || p.vendeur.statut !== 'approuve')))
     .map(versPublicitePublique)
     .filter((p) => p.imageUrl);
@@ -83,12 +95,13 @@ export async function getMeilleuresPromotions(limite = 12) {
   return produits;
 }
 
-/** Filtre des produits disponibles en promotion (prix promo strictement inférieur au prix) */
-const FILTRE_PROMOTION = {
-  ...FILTRE_PRODUIT_PUBLIC,
+/** Filtre des produits disponibles en promotion (prix promo strictement inférieur au prix),
+ *  limités aux boutiques approuvées */
+const filtrePromotion = async () => ({
+  ...(await filtreProduitsPublics()),
   prixPromotionnel: { $gt: 0 },
   $expr:            { $lt: ['$prixPromotionnel', '$prix'] },
-};
+});
 
 const TRIS_PROMOTIONS = {
   remise:    { remise: -1, _id: 1 },
@@ -102,7 +115,7 @@ const TRIS_PROMOTIONS = {
  * La remise est calculée en base, ce qui permet de trier et paginer côté serveur.
  */
 export async function getPromotionsPaginees({ page = 1, limite = 24, tri = 'remise', categorie } = {}) {
-  const filtre = { ...FILTRE_PROMOTION };
+  const filtre = await filtrePromotion();
   if (categorie) filtre.categorie = categorie;
 
   const [resultat] = await Produit.aggregate([

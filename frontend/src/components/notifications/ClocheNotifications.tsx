@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Bell, CheckCheck, Loader2, Package, PackageCheck, PackageX, Star } from 'lucide-react';
+import {
+  Bell, CheckCheck, Loader2, MessageCircle, Package, PackageCheck, PackagePlus, PackageX,
+  Settings, ShieldAlert, Sparkles, Star, Store, Tag,
+} from 'lucide-react';
 import { getNotifications, marquerNotificationLue, toutMarquerLu } from '../../services/messagerieService';
 import { useTempsReel } from '../../context/TempsReelContext';
 import type { Notification, TypeNotification } from '../../types/messagerie';
@@ -12,6 +15,12 @@ const ICONES: Record<TypeNotification, React.ReactNode> = {
   commande_annulee:  <PackageX size={16} />,
   avis_nouveau:      <Star size={16} />,
   avis_reponse:      <Star size={16} />,
+  moderation:        <ShieldAlert size={16} />,
+  message_nouveau:   <MessageCircle size={16} />,
+  promotion:         <Tag size={16} />,
+  retour_stock:      <PackagePlus size={16} />,
+  nouveaute_boutique: <Sparkles size={16} />,
+  boutique_statut:   <Store size={16} />,
   systeme:           <Bell size={16} />,
 };
 
@@ -153,7 +162,7 @@ export default function ClocheNotifications({ theme = 'sombre' }: Props) {
                         className={`w-full flex items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-gray-50 ${n.luAt ? '' : 'bg-orange-50/40'}`}
                       >
                         <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${n.type === 'commande_annulee' ? 'bg-red-50 text-red-500' : 'bg-orange-50 text-[#FC7701]'}`}>
-                          {ICONES[n.type]}
+                          {ICONES[n.type] ?? <Bell size={16} />}
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className={`block text-sm truncate ${n.luAt ? 'text-gray-700' : 'font-semibold text-[#011023]'}`}>{n.titre}</span>
@@ -167,6 +176,14 @@ export default function ClocheNotifications({ theme = 'sombre' }: Props) {
                 </ul>
               )}
             </div>
+
+            <button
+              type="button"
+              onClick={() => { setOuvert(false); navigate('/mon-compte/notifications'); }}
+              className="w-full flex items-center justify-center gap-1.5 px-4 py-2.5 border-t border-gray-100 text-xs font-semibold text-gray-500 hover:text-[#FC7701] hover:bg-gray-50"
+            >
+              <Settings size={13} /> Gérer mes notifications
+            </button>
           </motion.div>
         )}
       </AnimatePresence>

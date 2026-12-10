@@ -2,7 +2,8 @@ import { randomUUID } from 'crypto';
 import { notifierNouvelleCommande } from './notificationService.js';
 import mongoose from 'mongoose';
 import Panier from '../models/Panier.js';
-import Produit, { estSuspendu } from '../models/Produit.js';
+import Produit, { statutStock } from '../models/Produit.js';
+import { analyserLigne } from './vendeursActifsService.js';
 import Commande from '../models/Commande.js';
 import Vendeur from '../models/Vendeur.js';
 import User from '../models/User.js';
@@ -11,6 +12,8 @@ import {
   envoyerNouvelleCommandeVendeur,
 } from './emailService.js';
 import { calculerOptionsLivraison, resoudreLivraison, ErreurLivraison } from './livraisonService.js';
+import { getParametres, calculerCommission } from './parametresService.js';
+import { DEVISE_DEFAUT, PAYS, codePaysDepuis, deviseDuPays } from '../config/referentiel.js';
 
 /**
  * Service Checkout — logique métier du passage en caisse.
@@ -37,52 +40,57 @@ async function chargerPanierParBoutique(acheteurId) {
 
   const produitIds = [...new Set(panier.lignes.map((l) => l.produit.toString()))];
   const produits   = await Produit.find({ _id: { $in: produitIds } })
-    .populate('vendeur', '_id nomEntreprise statut livraison')
+    .populate('vendeur', '_id nomEntreprise statut livraison adresse.codePays commission')
     .lean();
 
   const produitMap = new Map(produits.map((p) => [p._id.toString(), p]));
 
+  /* Quantités cumulées par stock réel (combinaison, ou produit sans combinaison) :
+     deux lignes qui puisent dans le même stock sont contrôlées ensemble */
+  const cleStock = (ligne) => `${ligne.produit}:${ligne.combinaison ?? ''}`;
+  const quantitesParStock = new Map();
+  for (const ligne of panier.lignes) {
+    quantitesParStock.set(cleStock(ligne), (quantitesParStock.get(cleStock(ligne)) ?? 0) + ligne.quantite);
+  }
+
   const erreursStock = [];
+  const analyses = new Map(); // ligne._id → analyse
   for (const ligne of panier.lignes) {
     const produit = produitMap.get(ligne.produit.toString());
-
     if (!produit) {
-      erreursStock.push(`Produit introuvable (id: ${ligne.produit}).`);
+      erreursStock.push("Un produit de votre panier n'existe plus. Retirez-le pour continuer.");
       continue;
     }
-    if (estSuspendu(produit)) {
-      erreursStock.push(`« ${produit.nom} » n'est plus disponible à la vente. Retirez-le de votre panier.`);
+
+    const analyse = analyserLigne(produit, ligne.combinaison, quantitesParStock.get(cleStock(ligne)));
+    if (analyse.raison) {
+      const nom = analyse.libelle ? `${produit.nom} (${analyse.libelle})` : produit.nom;
+      erreursStock.push(`« ${nom} » : ${analyse.raison}`);
       continue;
     }
-    if (!produit.vendeur || produit.vendeur.statut !== 'approuve') {
-      erreursStock.push(`La boutique du produit « ${produit.nom} » n'est plus disponible.`);
-      continue;
-    }
-    if (produit.quantiteDisponible < ligne.quantite) {
-      erreursStock.push(
-        `Stock insuffisant pour « ${produit.nom} » (disponible : ${produit.quantiteDisponible}, demandé : ${ligne.quantite}).`
-      );
-    }
+    analyses.set(String(ligne._id), analyse);
   }
   if (erreursStock.length > 0) {
-    throw new ErreurCheckout(erreursStock.join(' | '), 422);
+    throw new ErreurCheckout([...new Set(erreursStock)].join(' | '), 422);
   }
 
   const groupes = new Map(); // vendeurId → { vendeur, lignes[], sousTotal }
   for (const ligne of panier.lignes) {
     const produit   = produitMap.get(ligne.produit.toString());
+    const analyse   = analyses.get(String(ligne._id));
     const vendeurId = produit.vendeur._id.toString();
-    const prix      = produit.prixPromotionnel ?? produit.prix;
+    const prix      = analyse.prix; // prix de la combinaison ou du produit, promo valide incluse
 
     if (!groupes.has(vendeurId)) groupes.set(vendeurId, { vendeur: produit.vendeur, lignes: [], sousTotal: 0 });
     const groupe = groupes.get(vendeurId);
 
     groupe.lignes.push({
       produit:      produit._id,
+      combinaison:  analyse.combinaison?._id ?? null,
       nomProduit:   produit.nom,
-      photoProduit: produit.photoCouverture ?? null,
-      reference:    produit.reference ?? '',
-      variante:     ligne.variante ?? '',
+      photoProduit: analyse.combinaison?.photo ?? produit.photoCouverture ?? null,
+      reference:    analyse.combinaison?.reference || produit.reference || '',
+      variante:     analyse.libelle || ligne.variante || '',
       quantite:     ligne.quantite,
       prixUnitaire: prix,
       sousTotal:    prix * ligne.quantite,
@@ -132,6 +140,32 @@ export async function validerPanier({
   /* ── 1-2. Panier validé et regroupé par boutique ──────────────────── */
   const { panier, produitMap, groupes } = await chargerPanierParBoutique(acheteurId);
 
+  /* ── Pays et devise ───────────────────────────────────────────────── */
+  const parametres = await getParametres();
+
+  const codePaysLivraison = codePaysDepuis(adresseLivraison.pays || 'Bénin');
+  if (!codePaysLivraison || !parametres.paysActifs.includes(codePaysLivraison)) {
+    throw new ErreurCheckout(`La livraison n'est pas encore disponible vers ce pays (${adresseLivraison.pays || 'inconnu'}).`, 422);
+  }
+  /* Option A : chaque commande (= une boutique) est dans la devise du pays de la boutique,
+     sans conversion. Un produit dont la devise ne correspond pas (boutique qui a changé
+     de pays) est refusé plutôt que vendu au mauvais prix. */
+  const deviseParVendeur = new Map();
+  for (const [vendeurId, { vendeur }] of groupes) {
+    deviseParVendeur.set(vendeurId, deviseDuPays(vendeur.adresse?.codePays));
+  }
+  const incoherent = [...produitMap.values()].find(
+    (p) => (p.devise ?? DEVISE_DEFAUT) !== deviseParVendeur.get(p.vendeur._id.toString()),
+  );
+  if (incoherent) {
+    throw new ErreurCheckout(`« ${incoherent.nom} » n'est momentanément pas disponible à la vente : retirez-le pour continuer.`, 422);
+  }
+  /* FedaPay : paiement en FCFA (XOF) uniquement */
+  if (paiement.methode === 'en_ligne' && [...deviseParVendeur.values()].some((d) => d !== 'XOF')) {
+    throw new ErreurCheckout('Le paiement en ligne est disponible uniquement pour les boutiques en FCFA. Choisissez le paiement à la livraison.', 422);
+  }
+  const adresseNormalisee = { ...adresseLivraison, codePays: codePaysLivraison, pays: PAYS[codePaysLivraison].nom };
+
   /* ── 3. Frais de livraison par boutique (avant toute écriture) ────── */
   const livraisonParVendeur = new Map();
   try {
@@ -155,9 +189,12 @@ export async function validerPanier({
 
   try {
     await session.withTransaction(async () => {
-      for (const [vendeurId, { lignes, sousTotal }] of groupes) {
+      for (const [vendeurId, { vendeur, lignes, sousTotal }] of groupes) {
         const { fraisLivraison, livraison } = livraisonParVendeur.get(vendeurId);
         const total = sousTotal + fraisLivraison;
+        const devise = deviseParVendeur.get(vendeurId);
+        /* Commission figée au moment de la commande (0 tant que le module est désactivé) */
+        const { active, taux, montant, montantNetVendeur } = calculerCommission(parametres, vendeur, sousTotal, devise);
 
         const [commande] = await Commande.create(
           [
@@ -170,12 +207,20 @@ export async function validerPanier({
               fraisLivraison,
               remise:            0,
               total,
-              devise:            'XOF',
-              adresseLivraison,
+              devise,
+              paysVendeur:       vendeur.adresse?.codePays ?? null,
+              commission:        { active, taux, montant },
+              montantNetVendeur,
+              adresseLivraison:  adresseNormalisee,
               livraison,
+              /* Seule la méthode vient du client : statut, référence et date de
+                 paiement sont décidés par le serveur (jamais « payé » à la création) */
               paiement: {
-                ...paiement,
-                montant: total,
+                methode:    paiement.methode,
+                passerelle: paiement.methode === 'en_ligne' ? 'fedapay' : null,
+                statut:     'en_attente',
+                montant:    total,
+                devise,
               },
               notesClient:       notesClient.trim().slice(0, 500),
               statut:            'en_attente',
@@ -195,40 +240,44 @@ export async function validerPanier({
       }
 
       /* ── 5. Décrémenter les stocks atomiquement ─────────────────── */
+      /* Chaque opération ne réussit que si le stock suffit ENCORE au moment
+         de l'écriture (protection contre deux achats simultanés). Pour une
+         combinaison, son stock ET le stock global du produit sont décrémentés
+         ensemble, ce qui garde la somme cohérente. */
       const operations = panier.lignes.map((ligne) => ({
-        updateOne: {
-          filter: {
-            _id:                ligne.produit,
-            quantiteDisponible: { $gte: ligne.quantite },
+        updateOne: ligne.combinaison
+          ? {
+            filter: {
+              _id: ligne.produit,
+              combinaisons: { $elemMatch: { _id: ligne.combinaison, actif: true, stock: { $gte: ligne.quantite } } },
+            },
+            update: { $inc: { 'combinaisons.$.stock': -ligne.quantite, quantiteDisponible: -ligne.quantite } },
+          }
+          : {
+            filter: { _id: ligne.produit, quantiteDisponible: { $gte: ligne.quantite } },
+            update: { $inc: { quantiteDisponible: -ligne.quantite } },
           },
-          update: {
-            $inc: { quantiteDisponible: -ligne.quantite },
-          },
-        },
       }));
 
-      const resultat = await Produit.bulkWrite(operations, { session });
+      const resultat = await Produit.bulkWrite(operations, { session, ordered: true });
 
       /* Vérifier que tous les stocks ont bien été mis à jour */
       if (resultat.modifiedCount !== panier.lignes.length) {
         throw new ErreurCheckout(
-          'Stock insuffisant pour un ou plusieurs produits (concurrent). Veuillez rafraîchir votre panier.',
+          'Stock insuffisant pour un ou plusieurs produits (achat simultané). Veuillez rafraîchir votre panier.',
           409
         );
       }
 
-      /* Mettre à jour les statuts de stock des produits concernés */
-      for (const ligne of panier.lignes) {
-        const produit = produitMap.get(ligne.produit.toString());
-        const nouvelleQte = produit.quantiteDisponible - ligne.quantite;
-
-        let nouveauStatut = 'en_stock';
-        if (nouvelleQte === 0)      nouveauStatut = 'en_rupture';
-        else if (nouvelleQte <= 5)  nouveauStatut = 'faible';
-
+      /* Statuts de stock recalculés à partir des quantités RÉELLES après décrément */
+      const apres = await Produit.find({ _id: { $in: [...produitMap.keys()] } })
+        .select('quantiteDisponible')
+        .session(session)
+        .lean();
+      for (const p of apres) {
         await Produit.updateOne(
-          { _id: ligne.produit },
-          { statut: nouveauStatut, enStock: nouvelleQte > 0 },
+          { _id: p._id },
+          { statut: statutStock(p.quantiteDisponible), enStock: p.quantiteDisponible > 0 },
           { session }
         );
       }
@@ -260,11 +309,12 @@ export async function envoyerEmailsCheckout({ acheteurId, commandesCrees, groupe
     const commandesAvecVendeur = await Promise.all(
       commandesCrees.map(async (cmd) => {
         const vendeur = await Vendeur.findById(cmd.vendeur).select('nomEntreprise emailContact utilisateur').lean();
-        notifierNouvelleCommande({ vendeurUtilisateur: vendeur?.utilisateur, numero: cmd.numero, total: cmd.total });
+        notifierNouvelleCommande({ vendeurUtilisateur: vendeur?.utilisateur, numero: cmd.numero, total: cmd.total, devise: cmd.devise });
         return {
           _id:        cmd._id,
           numero:     cmd.numero,
           total:      cmd.total,
+          devise:     cmd.devise,
           lignes:     cmd.lignes,
           vendeurNom: vendeur?.nomEntreprise ?? 'Boutique',
           vendeurEmail: vendeur?.emailContact ?? null,
@@ -287,7 +337,7 @@ export async function envoyerEmailsCheckout({ acheteurId, commandesCrees, groupe
         envoyerNouvelleCommandeVendeur({
           emailVendeur: cmd.vendeurEmail,
           vendeurNom:   cmd.vendeurNom,
-          commande:     { numero: cmd.numero, total: cmd.total, lignes: cmd.lignes },
+          commande:     { numero: cmd.numero, total: cmd.total, devise: cmd.devise, lignes: cmd.lignes },
         }).catch((err) => console.error(`Email vendeur (${cmd.vendeurNom}):`, err.message));
       }
     }

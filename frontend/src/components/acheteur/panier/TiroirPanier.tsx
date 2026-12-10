@@ -9,12 +9,10 @@ import {
   ImageOff,
   ArrowRight,
   Loader2,
+  AlertTriangle,
 } from 'lucide-react';
 import { usePanier } from '../../../context/PanierContext';
-
-function formatPrix(prix: number): string {
-  return new Intl.NumberFormat('fr-FR').format(prix) + ' FCFA';
-}
+import { formatMontant as formatPrix } from '../../../utils/montants';
 
 export default function TiroirPanier() {
   const {
@@ -128,16 +126,19 @@ export default function TiroirPanier() {
             <ul className="p-4 space-y-3">
               {lignes.map((ligne) => {
                 const produit = ligne.produit;
-                const prixUnitaire = produit.prixPromotionnel ?? produit.prix;
-                const aPromo = !!produit.prixPromotionnel && produit.prixPromotionnel < produit.prix;
+                /* Prix et stock réels de la ligne (combinaison comprise), calculés par le serveur */
+                const prixUnitaire = ligne.prixUnitaire ?? produit.prixPromotionnel ?? produit.prix;
+                const stockLigne   = ligne.stockDisponible ?? produit.quantiteDisponible;
+                const aPromo = !ligne.combinaison && prixUnitaire < produit.prix;
                 const enChargement = lignesEnChargement.has(ligne._id);
+                const indisponible = ligne.disponible === false;
 
                 return (
                   <li
                     key={ligne._id}
-                    className={`flex gap-3 p-3 rounded-2xl border border-gray-100 bg-white transition-opacity ${
-                      enChargement ? 'opacity-50 pointer-events-none' : ''
-                    }`}
+                    className={`flex gap-3 p-3 rounded-2xl border bg-white transition-opacity ${
+                      indisponible ? 'border-red-100 bg-red-50/40' : 'border-gray-100'
+                    } ${enChargement ? 'opacity-50 pointer-events-none' : ''}`}
                   >
                     {/* Photo */}
                     <Link
@@ -176,8 +177,15 @@ export default function TiroirPanier() {
                         {ligne.vendeur.nomEntreprise}
                       </p>
 
+                      {indisponible && (
+                        <p className="flex items-start gap-1 text-xs font-medium text-red-500 mt-1">
+                          <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                          {ligne.raisonIndisponible ?? 'Article indisponible.'}
+                        </p>
+                      )}
+
                       {/* Prix */}
-                      <div className="flex items-center gap-2 mt-1.5">
+                      <div className={`flex items-center gap-2 mt-1.5 ${indisponible ? 'opacity-50' : ''}`}>
                         <span className="text-sm font-black text-[#011023]">
                           {formatPrix(prixUnitaire)}
                         </span>
@@ -216,7 +224,7 @@ export default function TiroirPanier() {
                             onClick={() => modifierQuantite(ligne._id, ligne.quantite + 1)}
                             className="w-7 h-7 flex items-center justify-center rounded-md text-gray-600 hover:bg-white hover:shadow-sm transition-all"
                             aria-label="Augmenter la quantité"
-                            disabled={enChargement || ligne.quantite >= produit.quantiteDisponible}
+                            disabled={enChargement || indisponible || ligne.quantite >= stockLigne}
                           >
                             <Plus size={14} />
                           </button>
@@ -250,9 +258,16 @@ export default function TiroirPanier() {
               </span>
             </div>
 
-            {/* Bouton passer commande */}
+            {!!panier?.nombreIndisponibles && (
+              <p className="flex items-start gap-1.5 text-xs text-red-500 bg-red-50 rounded-lg px-3 py-2">
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                Retirez les articles indisponibles pour passer commande.
+              </p>
+            )}
+
+            {/* Bouton passer commande : le tunnel de commande est sur la page panier */}
             <Link
-              to="/checkout"
+              to="/panier"
               onClick={fermerPanier}
               className="flex items-center justify-center gap-2 w-full py-4 rounded-xl text-white font-bold transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#FC7701]/30 text-sm"
               style={{ background: 'linear-gradient(to right, #FC8900, #FC7700)' }}

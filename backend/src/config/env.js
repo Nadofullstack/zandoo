@@ -72,6 +72,22 @@ const env = Object.freeze({
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASS,
   },
+
+  /**
+   * Paiement en ligne FedaPay (facultatif : sans clé, le module reste désactivable
+   * mais ne peut pas être activé). FEDAPAY_ENV = sandbox (tests) ou live (réel).
+   */
+  fedapay: {
+    secretKey: process.env.FEDAPAY_SECRET_KEY || "",
+    environnement: process.env.FEDAPAY_ENV === "live" ? "live" : "sandbox",
+  },
 });
+
+if (env.fedapay.secretKey) {
+  const cleLive = env.fedapay.secretKey.startsWith("sk_live");
+  if (cleLive !== (env.fedapay.environnement === "live")) {
+    console.warn("⚠️  FEDAPAY_SECRET_KEY et FEDAPAY_ENV ne correspondent pas (clé de test en live ou l'inverse).");
+  }
+}
 
 export default env;

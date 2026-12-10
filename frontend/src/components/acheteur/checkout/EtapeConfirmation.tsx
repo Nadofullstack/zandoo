@@ -26,7 +26,9 @@ export default function EtapeConfirmation({ adresse, boutiques, livraisons, paie
 
       <Resume titre="Paiement" icone={<CreditCard size={15} />} onModifier={() => onModifier('paiement')}>
         <p className="text-sm font-semibold text-[#011023]">
-          {paiement.methode === 'mobile_money' ? `Mobile Money · ${paiement.numeroMobile}` : 'Espèces à la remise'}
+          {paiement.methode === 'en_ligne'
+            ? 'Paiement en ligne (Mobile Money / carte) via FedaPay'
+            : paiement.methode === 'mobile_money' ? `Mobile Money · ${paiement.numeroMobile}` : 'Espèces à la remise'}
         </p>
       </Resume>
 

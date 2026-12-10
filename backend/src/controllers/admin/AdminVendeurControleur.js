@@ -1,5 +1,7 @@
 import Vendeur from '../../models/Vendeur.js';
 import User from '../../models/User.js';
+import { invaliderCacheVendeurs } from '../../services/vendeursActifsService.js';
+import { notifierStatutBoutique } from '../../services/notificationService.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helpers
@@ -132,6 +134,7 @@ export const modifierStatutVendeur = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Vendeur introuvable.' });
     }
 
+    const ancienStatut = vendeur.statut;
     vendeur.statut = statut;
     vendeur.historiqueStatut.push({
       statut,
@@ -157,6 +160,18 @@ export const modifierStatutVendeur = async (req, res) => {
       updateUser.estVendeur = false;
     }
     await User.findByIdAndUpdate(vendeur.utilisateur, updateUser);
+
+    /* Le catalogue public reflète immédiatement l'approbation / la suspension */
+    invaliderCacheVendeurs();
+
+    /* Prévient le vendeur (cloche + temps réel), uniquement si le statut change */
+    if (ancienStatut !== statut) {
+      notifierStatutBoutique({
+        vendeurUtilisateur: vendeur.utilisateur,
+        statut,
+        raison: String(raison).trim().slice(0, 200),
+      });
+    }
 
     const miseAJour = await Vendeur.findById(vendeur._id)
       .populate('utilisateur', 'nomComplet email telephone isActive')

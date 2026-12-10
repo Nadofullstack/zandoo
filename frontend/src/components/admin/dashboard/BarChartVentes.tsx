@@ -6,6 +6,7 @@ import { ChartColumn } from 'lucide-react';
 import type { ChartData } from '../../../services/admin/dashboardService';
 import { Carte, EtatErreur, EtatVide, Pastille, Squelette } from './ui';
 import { COULEURS, TICKS_BASE, TOOLTIP_BASE, alpha, formatCompact, formatFCFA, formatNombre } from './theme';
+import { symboleDevise } from '../../../utils/montants';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, PointElement, LineElement, Tooltip, Legend, Filler);
 
@@ -76,7 +77,7 @@ const BarChartVentes: React.FC<Props> = ({ donnees, chargement, erreur, onReessa
   return (
     <Carte
       titre="Évolution des ventes"
-      sousTitre="Chiffre d'affaires (FCFA) et volume de commandes validées"
+      sousTitre={`Chiffre d'affaires (${symboleDevise()}) et volume de commandes validées`}
       action={legende}
       rechargement={chargement && !!donnees}
       className="h-full"

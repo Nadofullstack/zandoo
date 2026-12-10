@@ -6,6 +6,7 @@ import BadgeStatut from '../../../components/admin/modal/BadgeStatut';
 import SectionDocuments from '../../../components/admin/vendeurs/SectionDocuments';
 import HistoriqueStatut from '../../../components/admin/vendeurs/HistoriqueStatut';
 import NotesAdmin from '../../../components/admin/vendeurs/NotesAdmin';
+import CommissionVendeur from '../../../components/admin/vendeurs/CommissionVendeur';
 import ModalConfirmation from '../../../components/admin/modal/ModalConfirmation';
 import Alert from '../../../components/ui/Alert';
 import { useProfilVendeur } from '../../../hooks/admin/useProfilVendeur';
@@ -174,6 +175,7 @@ export default function ProfilVendeurAdmin() {
             chargement={chargementAction}
             onSauvegarder={sauvegarderNotes}
           />
+          <CommissionVendeur vendeurId={vendeur._id} tauxInitial={vendeur.commission?.taux ?? null} />
           <HistoriqueStatut historique={vendeur.historiqueStatut} />
         </div>
 

@@ -1,18 +1,15 @@
-import mongoose from 'mongoose';
+import { matchedData } from 'express-validator';
 import Produit, { FILTRE_PRODUIT_PUBLIC } from '../../models/Produit.js';
 import Categorie from '../../models/Categorie.js';
+import { rechercherCatalogue, getOptionsFiltres } from '../../services/rechercheProduitsService.js';
+import { filtreProduitsPublics } from '../../services/vendeursActifsService.js';
 
 /**
- * Résout le paramètre « categorie » du catalogue : identifiant OU slug
- * (les liens /catalogue/categorie/:slug transmettent un slug).
- * Retourne null si la catégorie n'existe pas.
+ * Paramètres de recherche validés et convertis par validators/catalogueValidators.js.
+ * (Avec Express 5, req.query est en lecture seule : les valeurs nettoyées
+ * ne sont disponibles que via matchedData.)
  */
-const resoudreCategorie = async (valeur) => {
-  const brut = String(valeur).trim();
-  if (mongoose.isValidObjectId(brut)) return brut;
-  const cat = await Categorie.findOne({ slug: brut.toLowerCase(), active: true }).select('_id').lean();
-  return cat ? String(cat._id) : null;
-};
+const filtresValides = (req) => matchedData(req, { locations: ['query'], includeOptionals: false });
 
 /** Projection publique — on n'expose pas les champs internes admin */
 const PROJECTION_PUBLIQUE = {
@@ -23,85 +20,30 @@ const PROJECTION_PUBLIQUE = {
 
 /* ─────────────────────────────────────────────────────────────────────────────
    GET /api/acheteur/produits
-   Liste paginée des produits en stock avec filtres : catégorie, recherche,
-   tri, fourchette de prix.
+   ?recherche=&categorie=&vendeur=&ville=&prixMin=&prixMax=&tri=&page=&limite=
+   Liste paginée des produits publics de boutiques approuvées.
+   Filtres : mot-clé, catégorie, boutique (slug ou id), localisation (ville
+   de la boutique), prix réellement payé (promo incluse) ; tri.
 ───────────────────────────────────────────────────────────────────────────── */
 export const getProduits = async (req, res) => {
   try {
-    const {
-      categorie,
-      recherche = '',
-      tri = 'recent',        // recent | prix_asc | prix_desc | nom_asc
-      prixMin,
-      prixMax,
-      page  = 1,
-      limite = 100,
-    } = req.query;
-
-    /* Les produits en stock et à stock faible sont visibles */
-    const filtre = { ...FILTRE_PRODUIT_PUBLIC };
-
-    if (categorie) {
-      const idCategorie = await resoudreCategorie(categorie);
-      if (!idCategorie) {
-        return res.status(200).json({
-          success: true,
-          data: { produits: [], pagination: { total: 0, page: 1, limite: Number(limite), totalPages: 0 } },
-        });
-      }
-      /* Cherche aussi les produits des sous-catégories */
-      const sousIds = await Categorie.find({ parent: idCategorie })
-        .select('_id')
-        .lean();
-      const ids = [idCategorie, ...sousIds.map((c) => String(c._id))];
-      filtre.categorie = { $in: ids };
-    }
-
-    if (recherche.trim()) {
-      filtre.$text = { $search: recherche.trim() };
-    }
-
-    if (prixMin || prixMax) {
-      filtre.prix = {};
-      if (prixMin) filtre.prix.$gte = Number(prixMin);
-      if (prixMax) filtre.prix.$lte = Number(prixMax);
-    }
-
-    const TRIS = {
-      recent:    { createdAt: -1 },
-      prix_asc:  { prix: 1 },
-      prix_desc: { prix: -1 },
-      nom_asc:   { nom: 1 },
-    };
-    const triMongo = TRIS[tri] ?? TRIS.recent;
-
-    const saut = (Number(page) - 1) * Number(limite);
-
-    const [produits, total] = await Promise.all([
-      Produit.find(filtre, PROJECTION_PUBLIQUE)
-        .populate('categorie', 'nom slug')
-        .populate('vendeur', 'nomEntreprise')
-        .sort(triMongo)
-        .skip(saut)
-        .limit(Number(limite))
-        .lean(),
-      Produit.countDocuments(filtre),
-    ]);
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        produits,
-        pagination: {
-          total,
-          page:       Number(page),
-          limite:     Number(limite),
-          totalPages: Math.ceil(total / Number(limite)),
-        },
-      },
-    });
+    const data = await rechercherCatalogue(filtresValides(req));
+    return res.status(200).json({ success: true, data });
   } catch (erreur) {
     console.error('Erreur getProduits (acheteur):', erreur);
+    return res.status(500).json({ success: false, message: 'Erreur serveur.' });
+  }
+};
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   GET /api/acheteur/produits/filtres
+   Valeurs disponibles pour les filtres du catalogue (villes des boutiques).
+───────────────────────────────────────────────────────────────────────────── */
+export const getFiltresCatalogue = async (_req, res) => {
+  try {
+    return res.status(200).json({ success: true, data: await getOptionsFiltres() });
+  } catch (erreur) {
+    console.error('Erreur getFiltresCatalogue:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }
 };
@@ -117,19 +59,26 @@ export const getProduitParSlug = async (req, res) => {
       PROJECTION_PUBLIQUE
     )
       .populate('categorie', 'nom slug attributs')
-      .populate('vendeur', 'nomEntreprise logo slug')
+      .populate('vendeur', 'nomEntreprise logo slug statut')
       .lean();
 
-    if (!produit) {
+    /* Boutique suspendue ou non approuvée : le produit n'est pas public */
+    if (!produit || produit.vendeur?.statut !== 'approuve') {
       return res.status(404).json({ success: false, message: 'Produit introuvable.' });
     }
+    delete produit.vendeur.statut;
 
-    /* Produits similaires (même catégorie, jusqu'à 4) */
+    /* Combinaisons proposées à l'acheteur : actives uniquement, sans champ technique */
+    produit.combinaisons = (produit.combinaisons ?? [])
+      .filter((c) => c.actif !== false)
+      .map(({ cle: _cle, actif: _actif, ...c }) => c);
+
+    /* Produits similaires (même catégorie, boutiques approuvées, jusqu'à 4) */
     const similaires = await Produit.find(
-      { ...FILTRE_PRODUIT_PUBLIC, enStock: true, categorie: produit.categorie._id, _id: { $ne: produit._id } },
+      { ...(await filtreProduitsPublics()), enStock: true, categorie: produit.categorie._id, _id: { $ne: produit._id } },
       PROJECTION_PUBLIQUE
     )
-      .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur noteMoyenne nombreAvis')
+      .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur noteMoyenne nombreAvis aCombinaisons')
       .populate('categorie', 'nom slug')
       .populate('vendeur', 'nomEntreprise')
       .limit(4)
@@ -159,6 +108,8 @@ const NB_POUR_VOUS = 18;
 let cacheCategories = { expire: 0, donnees: null };
 
 const construireVitrineCategories = async () => {
+  /* Compteurs et visuels calculés sur les seuls produits de boutiques approuvées */
+  const filtrePublic = await filtreProduitsPublics();
   const [toutes, statsProduits] = await Promise.all([
     Categorie.find({ active: true })
       .select('nom slug icone image parent ordre')
@@ -167,7 +118,7 @@ const construireVitrineCategories = async () => {
 
     /* Par catégorie : nombre de produits visibles + photo du plus récent qui en a une */
     Produit.aggregate([
-      { $match: FILTRE_PRODUIT_PUBLIC },
+      { $match: filtrePublic },
       {
         $addFields: {
           aPhoto: { $cond: [{ $gt: [{ $strLenCP: { $ifNull: ['$photoCouverture', ''] } }, 0] }, 1, 0] },
@@ -291,46 +242,13 @@ export const getProduitsParCategorie = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Catégorie introuvable.' });
     }
 
-    /* Inclut les sous-catégories */
-    const sousIds = await Categorie.find({ parent: categorie._id }).select('_id').lean();
-    const ids = [String(categorie._id), ...sousIds.map((c) => String(c._id))];
-
-    const { tri = 'recent', prixMin, prixMax, page = 1, limite = 20 } = req.query;
-
-    const filtre = { ...FILTRE_PRODUIT_PUBLIC, categorie: { $in: ids } };
-    if (prixMin || prixMax) {
-      filtre.prix = {};
-      if (prixMin) filtre.prix.$gte = Number(prixMin);
-      if (prixMax) filtre.prix.$lte = Number(prixMax);
-    }
-
-    const TRIS = { recent: { createdAt: -1 }, prix_asc: { prix: 1 }, prix_desc: { prix: -1 }, nom_asc: { nom: 1 } };
-
-    const saut = (Number(page) - 1) * Number(limite);
-    const [produits, total] = await Promise.all([
-      Produit.find(filtre, PROJECTION_PUBLIQUE)
-        .populate('categorie', 'nom slug')
-        .populate('vendeur', 'nomEntreprise')
-        .sort(TRIS[tri] ?? TRIS.recent)
-        .skip(saut)
-        .limit(Number(limite))
-        .lean(),
-      Produit.countDocuments(filtre),
-    ]);
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        categorie,
-        produits,
-        pagination: {
-          total,
-          page:       Number(page),
-          limite:     Number(limite),
-          totalPages: Math.ceil(total / Number(limite)),
-        },
-      },
+    /* Sous-catégories incluses par le service de recherche */
+    const { produits, pagination } = await rechercherCatalogue({
+      ...filtresValides(req),
+      categorie: String(categorie._id),
     });
+
+    return res.status(200).json({ success: true, data: { categorie, produits, pagination } });
   } catch (erreur) {
     console.error('Erreur getProduitsParCategorie:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
@@ -338,44 +256,16 @@ export const getProduitsParCategorie = async (req, res) => {
 };
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   GET /api/acheteur/recherche?q=...
-   Recherche plein texte sur nom, description, référence.
+   GET /api/acheteur/produits/recherche?q=...
+   Recherche plein texte (nom, description, référence) avec repli partiel,
+   et les mêmes filtres / tris que la liste.
 ───────────────────────────────────────────────────────────────────────────── */
 export const rechercherProduits = async (req, res) => {
   try {
-    const { q = '', page = 1, limite = 20 } = req.query;
+    const { q, ...filtres } = filtresValides(req);
+    const { produits, pagination } = await rechercherCatalogue({ ...filtres, recherche: q });
 
-    if (!q.trim()) {
-      return res.status(422).json({ success: false, message: 'Terme de recherche requis.' });
-    }
-
-    const filtre = { ...FILTRE_PRODUIT_PUBLIC, $text: { $search: q.trim() } };
-    const saut = (Number(page) - 1) * Number(limite);
-
-    const [produits, total] = await Promise.all([
-      Produit.find(filtre, { ...PROJECTION_PUBLIQUE, score: { $meta: 'textScore' } })
-        .populate('categorie', 'nom slug')
-        .populate('vendeur', 'nomEntreprise')
-        .sort({ score: { $meta: 'textScore' } })
-        .skip(saut)
-        .limit(Number(limite))
-        .lean(),
-      Produit.countDocuments(filtre),
-    ]);
-
-    return res.status(200).json({
-      success: true,
-      data: {
-        terme: q.trim(),
-        produits,
-        pagination: {
-          total,
-          page:       Number(page),
-          limite:     Number(limite),
-          totalPages: Math.ceil(total / Number(limite)),
-        },
-      },
-    });
+    return res.status(200).json({ success: true, data: { terme: q, produits, pagination } });
   } catch (erreur) {
     console.error('Erreur rechercherProduits:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });

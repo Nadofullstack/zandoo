@@ -20,6 +20,7 @@ import {
   X,
   Save,
   Loader2,
+  Bell,
 } from 'lucide-react';
 import AcheteurLayout from '../../components/acheteur/layout/AcheteurLayout';
 import { lireSession, logoutUser, mettreAJourProfil } from '../../services/auth/authService';
@@ -171,6 +172,7 @@ export default function MonComptePage() {
                   <ActionItem icon={<Package size={18} className="text-indigo-500" />} title="Mes commandes" description="Suivez vos commandes et consultez votre historique d'achats" to="/mes-commandes" color="indigo" badge={resume?.compteurs.en_cours ? `${resume.compteurs.en_cours} en cours` : undefined} />
                   {/* Fonctionnalités prévues au cahier des charges, pas encore disponibles */}
                   <ActionItem icon={<Heart size={18} className="text-red-500" />} title="Mes favoris" description="Retrouvez vos articles préférés" to="/favoris" color="red" badge={nombreFavoris ? `${nombreFavoris}` : undefined} />
+                  <ActionItem icon={<Bell size={18} className="text-orange-500" />} title="Notifications" description="Choisissez vos alertes et gérez les boutiques suivies" to="/mon-compte/notifications" color="orange" />
                   <ActionItem icon={<MapPin size={18} className="text-purple-500" />} title="Adresses de livraison" description="Gérez vos adresses d'expédition" to="/mes-adresses" color="purple" />
                   <ActionItem icon={<CreditCard size={18} className="text-green-500" />} title="Moyens de paiement" description="Gérez vos méthodes de paiement" color="green" bientot />
                   <ActionItem icon={<Settings size={18} className="text-gray-500" />} title="Paramètres et sécurité" description="Mot de passe, adresse e-mail, appareils connectés" to="/parametres" color="gray" badge={utilisateur.emailVerifie === false ? 'E-mail à confirmer' : undefined} />
@@ -403,6 +405,7 @@ function ActionItem({ icon, title, description, to, color, badge, bientot }: Act
     red:    'group-hover:bg-red-50',
     green:  'group-hover:bg-green-50',
     purple: 'group-hover:bg-purple-50',
+    orange: 'group-hover:bg-orange-50',
     gray:   'group-hover:bg-gray-50',
   }[color];
 

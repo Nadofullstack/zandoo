@@ -1,5 +1,7 @@
 import Vendeur from '../../models/Vendeur.js';
 import User from '../../models/User.js';
+import { getParametres } from '../../services/parametresService.js';
+import { PAYS, codePaysDepuis } from '../../config/referentiel.js';
 
 /**
  * POST /api/vendeur/inscription
@@ -53,12 +55,23 @@ export const soumettreInscription = async (req, res) => {
       });
     }
 
+    /* Adresse : champs connus uniquement ; le pays doit faire partie des pays ouverts */
+    const texte = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const codePays = codePaysDepuis(texte(adresse?.pays, 60) || 'Bénin');
+    const { paysActifs } = await getParametres();
+    if (!codePays || !paysActifs.includes(codePays)) {
+      return res.status(422).json({
+        success: false,
+        message: `ZANDOO n'est pas encore ouvert aux boutiques de ce pays. Pays disponibles : ${paysActifs.map((c) => PAYS[c]?.nom).join(', ')}.`,
+      });
+    }
+
     const vendeur = await Vendeur.create({
       utilisateur: userId,
       nomEntreprise: nomEntreprise.trim(),
       typeEntreprise: typeEntreprise || 'individuel',
       secteurActivite: secteurActivite?.trim() || '',
-      adresse: adresse || {},
+      adresse: { rue: texte(adresse?.rue, 200), ville: texte(adresse?.ville, 100), pays: PAYS[codePays].nom, codePays },
       emailContact: emailContact?.trim().toLowerCase() || req.user.email,
       telephoneContact: telephoneContact?.trim() || req.user.phone,
       conditionsAcceptees: true,

@@ -1,5 +1,84 @@
+import mongoose from 'mongoose';
 import Panier from '../../models/Panier.js';
-import Produit, { estSuspendu } from '../../models/Produit.js';
+import Produit from '../../models/Produit.js';
+import { analyserLigne } from '../../services/vendeursActifsService.js';
+
+/** Quantité maximum par ligne de panier */
+const QUANTITE_MAX = 99;
+
+/** Champs produit nécessaires à l'affichage ET au contrôle de disponibilité */
+const CHAMPS_PRODUIT_PANIER =
+  'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock statut moderation categorie vendeur combinaisons';
+
+/** Entier strictement positif ≤ QUANTITE_MAX, sinon null (refuse 1.5, -1, "abc"…) */
+const lireQuantite = (valeur) => {
+  const n = typeof valeur === 'string' && /^\d+$/.test(valeur) ? Number(valeur) : valeur;
+  return Number.isInteger(n) && n >= 1 && n <= QUANTITE_MAX ? n : null;
+};
+
+const reponseErreur = (res, statut, message) => res.status(statut).json({ success: false, message });
+
+/**
+ * Charge le panier avec le détail des produits et indique, ligne par ligne,
+ * si l'article peut encore être acheté (produit ou boutique suspendu, option
+ * supprimée, rupture…). Les articles indisponibles restent visibles pour que
+ * l'acheteur comprenne ce qui s'est passé, mais ne comptent pas dans le total.
+ *
+ * Chaque ligne porte son prix unitaire et son stock réels (ceux de la
+ * combinaison choisie le cas échéant) : le client n'a rien à recalculer.
+ */
+async function chargerPanierDetaille(filtre) {
+  const panier = await Panier.findOne(filtre)
+    .populate({
+      path: 'lignes.produit',
+      select: CHAMPS_PRODUIT_PANIER,
+      populate: [
+        { path: 'categorie', select: 'nom slug' },
+        { path: 'vendeur', select: 'statut' },
+      ],
+    })
+    .populate({ path: 'lignes.vendeur', select: 'nomEntreprise logo' })
+    .lean();
+
+  if (!panier) return null;
+
+  const lignes = panier.lignes
+    /* Produit supprimé entre-temps : la ligne n'a plus de sens */
+    .filter((l) => l.produit && l.vendeur)
+    .map((l) => {
+      const analyse = analyserLigne(l.produit, l.combinaison, l.quantite);
+
+      /* Champs internes retirés de la réponse */
+      const { moderation: _m, vendeur: _v, statut: _s, combinaisons: _c, ...produit } = l.produit;
+      if (analyse.combinaison?.photo) produit.photoCouverture = analyse.combinaison.photo;
+
+      return {
+        ...l,
+        produit,
+        variante:           analyse.libelle || l.variante,
+        prixUnitaire:       analyse.prix || produit.prixPromotionnel || produit.prix,
+        stockDisponible:    analyse.stock,
+        disponible:         analyse.raison === null,
+        raisonIndisponible: analyse.raison,
+      };
+    });
+
+  const achetables = lignes.filter((l) => l.disponible);
+  return {
+    _id: panier._id,
+    lignes,
+    total: achetables.reduce((t, l) => t + l.prixUnitaire * l.quantite, 0),
+    nombreArticles: lignes.reduce((t, l) => t + l.quantite, 0),
+    nombreIndisponibles: lignes.length - achetables.length,
+  };
+}
+
+/** Produit + boutique + combinaisons, pour vérifier qu'il peut être ajouté / modifié */
+const chargerProduitAchetable = (produitId) =>
+  Produit.findById(produitId)
+    .select('nom prix prixPromotionnel quantiteDisponible enStock statut moderation vendeur variantes combinaisons')
+    .populate('vendeur', 'statut')
+    .lean();
 
 /**
  * GET /api/acheteur/panier
@@ -7,142 +86,81 @@ import Produit, { estSuspendu } from '../../models/Produit.js';
  */
 export const getPanier = async (req, res) => {
   try {
-    let panier = await Panier.findOne({ acheteur: req.user._id })
-      .populate({
-        path: 'lignes.produit',
-        select: 'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock categorie',
-        populate: { path: 'categorie', select: 'nom slug' },
-      })
-      .populate({
-        path: 'lignes.vendeur',
-        select: 'nomEntreprise logo',
-      });
+    let panier = await chargerPanierDetaille({ acheteur: req.user._id });
 
     /* Si aucun panier n'existe, on en crée un vide */
     if (!panier) {
-      panier = await Panier.create({
-        acheteur: req.user._id,
-        lignes: [],
-      });
+      const cree = await Panier.create({ acheteur: req.user._id, lignes: [] });
+      panier = { _id: cree._id, lignes: [], total: 0, nombreArticles: 0, nombreIndisponibles: 0 };
     }
 
-    /* Filtrer les lignes avec produits invalides ou supprimés */
-    const lignesValides = panier.lignes.filter((l) => l.produit && l.vendeur);
-
-    /* Calcul du total */
-    const total = lignesValides.reduce((acc, ligne) => {
-      const produit = ligne.produit;
-      const prixUnitaire = produit.prixPromotionnel ?? produit.prix;
-      return acc + prixUnitaire * ligne.quantite;
-    }, 0);
-
-    return res.json({
-      success: true,
-      data: {
-        panier: {
-          _id: panier._id,
-          lignes: lignesValides,
-          total,
-          nombreArticles: lignesValides.reduce((acc, l) => acc + l.quantite, 0),
-        },
-      },
-    });
+    return res.json({ success: true, data: { panier } });
   } catch (erreur) {
     console.error('Erreur getPanier:', erreur);
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la récupération du panier.',
-    });
+    return reponseErreur(res, 500, 'Erreur lors de la récupération du panier.');
   }
 };
 
 /**
- * POST /api/acheteur/panier
- * Ajoute un produit au panier ou met à jour la quantité.
+ * POST /api/acheteur/panier   { produitId, quantite?, combinaisonId?, variante? }
+ * Ajoute un produit (et la combinaison choisie) au panier ou cumule la quantité.
  */
 export const ajouterAuPanier = async (req, res) => {
   try {
-    const { produitId, quantite = 1, variante = '' } = req.body;
+    /* Express 5 : req.body est undefined quand la requête n'a pas de corps JSON */
+    const corps = req.body ?? {};
+    const { produitId } = corps;
+    const quantite = lireQuantite(corps.quantite ?? 1);
+    const combinaisonId = corps.combinaisonId ?? null;
 
-    if (!produitId) {
-      return res.status(422).json({
-        success: false,
-        message: 'L\'identifiant du produit est requis.',
-      });
+    if (!produitId || !mongoose.isObjectIdOrHexString(produitId)) {
+      return reponseErreur(res, 422, "L'identifiant du produit est invalide.");
+    }
+    if (combinaisonId !== null && !mongoose.isObjectIdOrHexString(combinaisonId)) {
+      return reponseErreur(res, 422, "L'option choisie est invalide.");
+    }
+    if (quantite === null) {
+      return reponseErreur(res, 422, `La quantité doit être un nombre entier entre 1 et ${QUANTITE_MAX}.`);
     }
 
-    if (quantite < 1 || quantite > 99) {
-      return res.status(422).json({
-        success: false,
-        message: 'La quantité doit être comprise entre 1 et 99.',
-      });
-    }
+    /* Produit achetable (boutique approuvée), combinaison valide et en stock */
+    const produit = await chargerProduitAchetable(produitId);
+    if (!produit) return reponseErreur(res, 404, 'Produit introuvable.');
 
-    /* Vérifier que le produit existe et est disponible */
-    const produit = await Produit.findById(produitId).select(
-      'nom prix prixPromotionnel quantiteDisponible enStock vendeur statut moderation'
-    );
+    const analyse = analyserLigne(produit, combinaisonId, quantite);
+    if (analyse.raison) return reponseErreur(res, 400, analyse.raison);
 
-    if (!produit) {
-      return res.status(404).json({
-        success: false,
-        message: 'Produit introuvable.',
-      });
-    }
-
-    if (!produit.enStock || produit.statut === 'en_rupture' || estSuspendu(produit)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Ce produit n\'est pas disponible actuellement.',
-      });
-    }
-
-    if (quantite > produit.quantiteDisponible) {
-      return res.status(400).json({
-        success: false,
-        message: `Stock insuffisant. Quantité disponible : ${produit.quantiteDisponible}.`,
-      });
-    }
+    /* Libellé : celui de la combinaison ; sinon (anciens produits sans combinaison)
+       le texte choisi par l'acheteur, nettoyé */
+    const variante = analyse.combinaison
+      ? analyse.libelle
+      : (typeof corps.variante === 'string' ? corps.variante.trim().slice(0, 200) : '');
 
     /* Récupérer ou créer le panier */
-    let panier = await Panier.findOne({ acheteur: req.user._id });
+    const panier = (await Panier.findOne({ acheteur: req.user._id }))
+      ?? (await Panier.create({ acheteur: req.user._id, lignes: [] }));
 
-    if (!panier) {
-      panier = await Panier.create({
-        acheteur: req.user._id,
-        lignes: [],
-      });
-    }
+    /* Même produit + même combinaison (ou même variante texte) → on cumule */
+    const ligne = panier.lignes.find((l) =>
+      l.produit.toString() === String(produitId)
+      && (analyse.combinaison
+        ? String(l.combinaison) === String(analyse.combinaison._id)
+        : !l.combinaison && l.variante === variante));
 
-    /* Vérifier si le produit existe déjà dans le panier (même produit + variante) */
-    const indexLigne = panier.lignes.findIndex(
-      (l) => l.produit.toString() === produitId && l.variante === variante
-    );
-
-    if (indexLigne !== -1) {
-      /* Mettre à jour la quantité existante */
-      const nouvelleQuantite = panier.lignes[indexLigne].quantite + quantite;
-
-      if (nouvelleQuantite > produit.quantiteDisponible) {
-        return res.status(400).json({
-          success: false,
-          message: `Stock insuffisant. Quantité disponible : ${produit.quantiteDisponible}.`,
-        });
+    if (ligne) {
+      const nouvelleQuantite = ligne.quantite + quantite;
+      if (nouvelleQuantite > analyse.stock) {
+        return reponseErreur(res, 400, `Stock insuffisant. Quantité disponible : ${analyse.stock}.`);
       }
-
-      if (nouvelleQuantite > 99) {
-        return res.status(400).json({
-          success: false,
-          message: 'La quantité maximum par article est de 99.',
-        });
+      if (nouvelleQuantite > QUANTITE_MAX) {
+        return reponseErreur(res, 400, `La quantité maximum par article est de ${QUANTITE_MAX}.`);
       }
-
-      panier.lignes[indexLigne].quantite = nouvelleQuantite;
+      ligne.quantite = nouvelleQuantite;
     } else {
-      /* Ajouter une nouvelle ligne */
       panier.lignes.push({
-        produit: produitId,
-        vendeur: produit.vendeur,
+        produit:     produitId,
+        vendeur:     produit.vendeur._id,
+        combinaison: analyse.combinaison?._id ?? null,
         quantite,
         variante,
       });
@@ -150,43 +168,14 @@ export const ajouterAuPanier = async (req, res) => {
 
     await panier.save();
 
-    /* Recharger le panier avec les détails des produits */
-    panier = await Panier.findById(panier._id)
-      .populate({
-        path: 'lignes.produit',
-        select: 'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock categorie',
-        populate: { path: 'categorie', select: 'nom slug' },
-      })
-      .populate({
-        path: 'lignes.vendeur',
-        select: 'nomEntreprise logo',
-      });
-
-    const lignesValides = panier.lignes.filter((l) => l.produit && l.vendeur);
-    const total = lignesValides.reduce((acc, ligne) => {
-      const prod = ligne.produit;
-      const prixUnitaire = prod.prixPromotionnel ?? prod.prix;
-      return acc + prixUnitaire * ligne.quantite;
-    }, 0);
-
     return res.status(201).json({
       success: true,
       message: 'Produit ajouté au panier avec succès.',
-      data: {
-        panier: {
-          _id: panier._id,
-          lignes: lignesValides,
-          total,
-          nombreArticles: lignesValides.reduce((acc, l) => acc + l.quantite, 0),
-        },
-      },
+      data: { panier: await chargerPanierDetaille({ _id: panier._id }) },
     });
   } catch (erreur) {
     console.error('Erreur ajouterAuPanier:', erreur);
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de l\'ajout au panier.',
-    });
+    return reponseErreur(res, 500, "Erreur lors de l'ajout au panier.");
   }
 };
 
@@ -197,160 +186,70 @@ export const ajouterAuPanier = async (req, res) => {
 export const modifierQuantite = async (req, res) => {
   try {
     const { ligneId } = req.params;
-    const { quantite } = req.body;
+    const quantite = lireQuantite(req.body?.quantite);
 
-    if (!quantite || quantite < 1 || quantite > 99) {
-      return res.status(422).json({
-        success: false,
-        message: 'La quantité doit être comprise entre 1 et 99.',
-      });
+    if (!mongoose.isObjectIdOrHexString(ligneId)) {
+      return reponseErreur(res, 404, 'Article introuvable dans le panier.');
+    }
+    if (quantite === null) {
+      return reponseErreur(res, 422, `La quantité doit être un nombre entier entre 1 et ${QUANTITE_MAX}.`);
     }
 
     const panier = await Panier.findOne({ acheteur: req.user._id });
-
-    if (!panier) {
-      return res.status(404).json({
-        success: false,
-        message: 'Panier introuvable.',
-      });
-    }
+    if (!panier) return reponseErreur(res, 404, 'Panier introuvable.');
 
     const ligne = panier.lignes.id(ligneId);
+    if (!ligne) return reponseErreur(res, 404, 'Article introuvable dans le panier.');
 
-    if (!ligne) {
-      return res.status(404).json({
-        success: false,
-        message: 'Article introuvable dans le panier.',
-      });
-    }
+    /* Disponibilité (produit, boutique, combinaison) et stock */
+    const produit = await chargerProduitAchetable(ligne.produit);
+    if (!produit) return reponseErreur(res, 400, "Ce produit n'existe plus.");
 
-    /* Vérifier le stock disponible */
-    const produit = await Produit.findById(ligne.produit).select('quantiteDisponible enStock statut moderation');
-
-    if (!produit || !produit.enStock || produit.statut === 'en_rupture' || estSuspendu(produit)) {
-      return res.status(400).json({
-        success: false,
-        message: 'Ce produit n\'est plus disponible.',
-      });
-    }
-
-    if (quantite > produit.quantiteDisponible) {
-      return res.status(400).json({
-        success: false,
-        message: `Stock insuffisant. Quantité disponible : ${produit.quantiteDisponible}.`,
-      });
-    }
+    const analyse = analyserLigne(produit, ligne.combinaison, quantite);
+    if (analyse.raison) return reponseErreur(res, 400, analyse.raison);
 
     ligne.quantite = quantite;
     await panier.save();
 
-    /* Recharger le panier avec les détails */
-    const panierRecharge = await Panier.findById(panier._id)
-      .populate({
-        path: 'lignes.produit',
-        select: 'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock categorie',
-        populate: { path: 'categorie', select: 'nom slug' },
-      })
-      .populate({
-        path: 'lignes.vendeur',
-        select: 'nomEntreprise logo',
-      });
-
-    const lignesValides = panierRecharge.lignes.filter((l) => l.produit && l.vendeur);
-    const total = lignesValides.reduce((acc, l) => {
-      const prod = l.produit;
-      const prixUnitaire = prod.prixPromotionnel ?? prod.prix;
-      return acc + prixUnitaire * l.quantite;
-    }, 0);
-
     return res.json({
       success: true,
       message: 'Quantité mise à jour avec succès.',
-      data: {
-        panier: {
-          _id: panierRecharge._id,
-          lignes: lignesValides,
-          total,
-          nombreArticles: lignesValides.reduce((acc, l) => acc + l.quantite, 0),
-        },
-      },
+      data: { panier: await chargerPanierDetaille({ _id: panier._id }) },
     });
   } catch (erreur) {
     console.error('Erreur modifierQuantite:', erreur);
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la modification de la quantité.',
-    });
+    return reponseErreur(res, 500, 'Erreur lors de la modification de la quantité.');
   }
 };
 
 /**
  * DELETE /api/acheteur/panier/:ligneId
- * Supprime une ligne du panier.
+ * Supprime une ligne du panier (toujours possible, même si l'article est indisponible).
  */
 export const retirerDuPanier = async (req, res) => {
   try {
     const { ligneId } = req.params;
+    if (!mongoose.isObjectIdOrHexString(ligneId)) {
+      return reponseErreur(res, 404, 'Article introuvable dans le panier.');
+    }
 
     const panier = await Panier.findOne({ acheteur: req.user._id });
-
-    if (!panier) {
-      return res.status(404).json({
-        success: false,
-        message: 'Panier introuvable.',
-      });
-    }
+    if (!panier) return reponseErreur(res, 404, 'Panier introuvable.');
 
     const ligne = panier.lignes.id(ligneId);
+    if (!ligne) return reponseErreur(res, 404, 'Article introuvable dans le panier.');
 
-    if (!ligne) {
-      return res.status(404).json({
-        success: false,
-        message: 'Article introuvable dans le panier.',
-      });
-    }
-
-    /* Retirer la ligne (Mongoose 7+ syntax) */
     ligne.deleteOne();
     await panier.save();
-
-    /* Recharger le panier avec les détails */
-    const panierRecharge = await Panier.findById(panier._id)
-      .populate({
-        path: 'lignes.produit',
-        select: 'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock categorie',
-        populate: { path: 'categorie', select: 'nom slug' },
-      })
-      .populate({
-        path: 'lignes.vendeur',
-        select: 'nomEntreprise logo',
-      });
-
-    const lignesValides = panierRecharge.lignes.filter((l) => l.produit && l.vendeur);
-    const total = lignesValides.reduce((acc, l) => {
-      const prod = l.produit;
-      const prixUnitaire = prod.prixPromotionnel ?? prod.prix;
-      return acc + prixUnitaire * l.quantite;
-    }, 0);
 
     return res.json({
       success: true,
       message: 'Article retiré du panier avec succès.',
-      data: {
-        panier: {
-          _id: panierRecharge._id,
-          lignes: lignesValides,
-          total,
-          nombreArticles: lignesValides.reduce((acc, l) => acc + l.quantite, 0),
-        },
-      },
+      data: { panier: await chargerPanierDetaille({ _id: panier._id }) },
     });
   } catch (erreur) {
     console.error('Erreur retirerDuPanier:', erreur);
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la suppression de l\'article.',
-    });
+    return reponseErreur(res, 500, "Erreur lors de la suppression de l'article.");
   }
 };
 
@@ -361,13 +260,7 @@ export const retirerDuPanier = async (req, res) => {
 export const viderPanier = async (req, res) => {
   try {
     const panier = await Panier.findOne({ acheteur: req.user._id });
-
-    if (!panier) {
-      return res.status(404).json({
-        success: false,
-        message: 'Panier introuvable.',
-      });
-    }
+    if (!panier) return reponseErreur(res, 404, 'Panier introuvable.');
 
     panier.lignes = [];
     await panier.save();
@@ -375,20 +268,10 @@ export const viderPanier = async (req, res) => {
     return res.json({
       success: true,
       message: 'Panier vidé avec succès.',
-      data: {
-        panier: {
-          _id: panier._id,
-          lignes: [],
-          total: 0,
-          nombreArticles: 0,
-        },
-      },
+      data: { panier: { _id: panier._id, lignes: [], total: 0, nombreArticles: 0, nombreIndisponibles: 0 } },
     });
   } catch (erreur) {
     console.error('Erreur viderPanier:', erreur);
-    return res.status(500).json({
-      success: false,
-      message: 'Erreur lors de la suppression du panier.',
-    });
+    return reponseErreur(res, 500, 'Erreur lors de la suppression du panier.');
   }
 };

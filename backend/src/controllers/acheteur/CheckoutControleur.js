@@ -1,10 +1,19 @@
 import User from '../../models/User.js';
+import PaiementEnLigne from '../../models/PaiementEnLigne.js';
+import Commande from '../../models/Commande.js';
 import {
   validerPanier,
   calculerOptionsCheckout,
   envoyerEmailsCheckout,
   ErreurCheckout,
 } from '../../services/checkoutService.js';
+import { getParametres } from '../../services/parametresService.js';
+import { fedapayConfigure } from '../../services/fedapayService.js';
+import {
+  demarrerPaiement,
+  synchroniserTransaction,
+  estErreurPaiement,
+} from '../../services/paiementService.js';
 
 /** Champs d'adresse recopiés dans la commande (snapshot) */
 const CHAMPS_ADRESSE = ['nomComplet', 'telephone', 'quartier', 'rue', 'ville', 'pays', 'instructions'];
@@ -64,29 +73,50 @@ export const checkout = async (req, res) => {
       return res.status(422).json({ success: false, message: 'La méthode de paiement est requise.' });
     }
 
+    /* Paiement en ligne : module activé par l'administration ET passerelle configurée */
+    const enLigne = paiement.methode === 'en_ligne';
+    if (enLigne) {
+      const { modules } = await getParametres();
+      if (!modules?.paiementEnLigne || !fedapayConfigure()) {
+        return res.status(422).json({ success: false, message: "Le paiement en ligne n'est pas disponible pour le moment. Choisissez le paiement à la livraison." });
+      }
+    }
+
     const adresseLivraison = await resoudreAdresse(req.user._id, req.body);
 
     const { commandes, groupeCommandeId } = await validerPanier({
       acheteurId: req.user._id,
       adresseLivraison,
-      paiement,
+      paiement: { methode: paiement.methode },
       livraisons,
       notesClient,
     });
 
-    /* Emails best-effort — ne bloque pas la réponse */
-    envoyerEmailsCheckout({
-      acheteurId:     req.user._id,
-      commandesCrees: commandes,
-      groupeCommandeId,
-      adresseLivraison,
-    });
+    /* Paiement à la livraison : vendeurs prévenus tout de suite.
+       Paiement en ligne : ils le seront une fois le paiement confirmé (paiementService). */
+    let urlPaiement = null;
+    if (enLigne) {
+      try {
+        ({ urlPaiement } = await demarrerPaiement({ groupeCommandeId, acheteurId: req.user._id }));
+      } catch (erreur) {
+        /* Commandes créées mais lien indisponible : l'acheteur pourra réessayer depuis « Mes commandes » */
+        console.error('Démarrage paiement FedaPay:', erreur.message);
+      }
+    } else {
+      envoyerEmailsCheckout({
+        acheteurId:     req.user._id,
+        commandesCrees: commandes,
+        groupeCommandeId,
+        adresseLivraison,
+      });
+    }
 
     return res.status(201).json({
       success: true,
       message: `${commandes.length} commande(s) créée(s) avec succès.`,
       data: {
         groupeCommandeId,
+        urlPaiement,
         commandes: commandes.map((c) => ({
           _id:            c._id,
           numero:         c.numero,
@@ -99,4 +129,86 @@ export const checkout = async (req, res) => {
   } catch (erreur) {
     return gererErreur(res, erreur, 'checkout');
   }
+};
+
+/* ─────────────────────────────────────────────────────────────────────────────
+   Paiement en ligne (FedaPay)
+───────────────────────────────────────────────────────────────────────────── */
+
+const gererErreurPaiement = (res, erreur, contexte) => {
+  if (estErreurPaiement(erreur)) {
+    return res.status(erreur.statusCode).json({ success: false, message: erreur.message });
+  }
+  console.error(`Erreur ${contexte}:`, erreur);
+  return res.status(500).json({ success: false, message: 'Erreur serveur.' });
+};
+
+/* POST /api/acheteur/paiements/:groupeCommandeId — (re)lance le paiement, renvoie le lien FedaPay */
+export const relancerPaiement = async (req, res) => {
+  try {
+    const { urlPaiement } = await demarrerPaiement({
+      groupeCommandeId: req.params.groupeCommandeId,
+      acheteurId:       req.user._id,
+    });
+    return res.status(200).json({ success: true, data: { urlPaiement } });
+  } catch (erreur) {
+    return gererErreurPaiement(res, erreur, 'relancerPaiement');
+  }
+};
+
+/* GET /api/acheteur/paiements/:groupeCommandeId/verifier?id=… — retour depuis la page FedaPay.
+   Le statut est relu auprès de FedaPay ; celui de l'URL n'est jamais utilisé. */
+export const verifierPaiement = async (req, res) => {
+  try {
+    const paiement = await PaiementEnLigne.findOne({
+      groupeCommandeId: req.params.groupeCommandeId,
+      acheteur:         req.user._id,
+    }).lean();
+    if (!paiement) {
+      /* Commandes créées mais lien FedaPay jamais obtenu (service indisponible) : à relancer */
+      const aPayer = await Commande.exists({
+        groupeCommandeId: req.params.groupeCommandeId, acheteur: req.user._id, 'paiement.methode': 'en_ligne',
+      });
+      if (!aPayer) return res.status(404).json({ success: false, message: 'Paiement introuvable.' });
+      return res.status(200).json({
+        success: true,
+        data: { groupeCommandeId: req.params.groupeCommandeId, statut: 'non_demarre', payee: false },
+      });
+    }
+
+    /* L'id de l'URL n'est accepté que s'il appartient bien à ce paiement */
+    const idUrl = String(req.query.id ?? '');
+    const connus = [paiement.transactionId, ...paiement.essais.map((e) => e.transactionId)];
+    const transactionId = connus.includes(idUrl) ? idUrl : paiement.transactionId;
+
+    const resultat = await synchroniserTransaction(transactionId);
+    return res.status(200).json({ success: true, data: resultat });
+  } catch (erreur) {
+    return gererErreurPaiement(res, erreur, 'verifierPaiement');
+  }
+};
+
+/* POST /api/paiements/fedapay/webhook — appelé par FedaPay (public).
+   Le corps sert seulement à savoir QUELLE transaction relire : son statut est
+   ensuite demandé à l'API FedaPay avec notre clé secrète, donc un faux appel
+   ne peut rien valider. Répond toujours 200 pour un événement compris (sinon
+   FedaPay réessaie, puis désactive le webhook après 10 échecs). */
+export const webhookFedapay = async (req, res) => {
+  const evenement = req.body ?? {};
+  const objet = evenement.entity ?? evenement.object ?? evenement.data ?? {};
+  const id = objet?.id ?? objet?.['v1/transaction']?.id;
+
+  if (!String(evenement.name ?? '').startsWith('transaction.') || id == null) {
+    return res.status(200).json({ success: true, ignore: true });
+  }
+
+  try {
+    await synchroniserTransaction(id);
+  } catch (erreur) {
+    /* Transaction inconnue chez nous (autre site sur le même compte) : rien à faire */
+    if (erreur?.statusCode === 404) return res.status(200).json({ success: true, ignore: true });
+    console.error('Webhook FedaPay:', erreur.message);
+    return res.status(500).json({ success: false }); // FedaPay réessaiera
+  }
+  return res.status(200).json({ success: true });
 };

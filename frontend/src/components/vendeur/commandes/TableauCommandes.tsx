@@ -1,6 +1,7 @@
 import type { CommandeVendeur, StatutCommande } from '../../../types/vendeur';
 import BadgeStatutCommande from './BadgeStatutCommande';
 import BoutonsActionsCommande from './BoutonsActionsCommande';
+import { formatMontant } from '../../../utils/montants';
 
 interface Props {
   commandes: CommandeVendeur[];
@@ -39,7 +40,7 @@ export default function TableauCommandes({
                 {cmd.lignes.length} article{cmd.lignes.length > 1 ? 's' : ''}
               </td>
               <td className="px-4 py-3.5 font-semibold text-primary whitespace-nowrap">
-                {cmd.total.toLocaleString('fr-FR')} FCFA
+                {formatMontant(cmd.total)}
               </td>
               <td className="px-4 py-3.5">
                 <BadgeStatutCommande statut={cmd.statut} />

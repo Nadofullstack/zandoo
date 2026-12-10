@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { ShoppingCart, ImageOff, AlertTriangle } from 'lucide-react';
 import type { ProduitResume } from '../../../types/acheteur';
 import { usePanier } from '../../../context/PanierContext';
@@ -6,22 +6,23 @@ import { useFavoris } from '../../../context/FavorisContext';
 import BoutonFavori from '../favoris/BoutonFavori';
 import BoutonDiscuter from '../../messagerie/BoutonDiscuter';
 import EtoilesNote from '../../ui/EtoilesNote';
+import { formatMontant as formatPrix } from '../../../utils/montants';
 
 interface Props {
   produit: ProduitResume;
 }
 
-function formatPrix(prix: number): string {
-  return new Intl.NumberFormat('fr-FR').format(prix) + ' FCFA';
-}
-
 export default function CarteProduit({ produit }: Props) {
   const { ajouterAuPanier } = usePanier();
+  const navigate = useNavigate();
   const { estFavori } = useFavoris();
 
   const photo       = produit.photoCouverture ?? produit.variantesPhotos?.[0]?.photos?.[0] ?? '';
-  const prixAffiche = produit.prixPromotionnel ?? produit.prix;
-  const aPromotion  = !!produit.prixPromotionnel && produit.prixPromotionnel < produit.prix;
+  const promoValide = !!produit.prixPromotionnel && produit.prixPromotionnel > 0 && produit.prixPromotionnel < produit.prix;
+  /* prixEffectif (catalogue) tient compte des combinaisons : le plus bas réellement payable */
+  const prixAffiche = produit.prixEffectif ?? (promoValide ? (produit.prixPromotionnel as number) : produit.prix);
+  /* Prix barré seulement si le prix affiché est bien la promo du produit */
+  const aPromotion  = promoValide && !produit.prixVariable && prixAffiche === produit.prixPromotionnel;
   const remise      = aPromotion
     ? Math.round(((produit.prix - prixAffiche) / produit.prix) * 100)
     : 0;
@@ -29,11 +30,18 @@ export default function CarteProduit({ produit }: Props) {
   /* Stock faible = disponible mais limité ; en_rupture = indisponible */
   const estFaible    = produit.statut === 'faible';
   const estRupture   = produit.statut === 'en_rupture';
-  const indisponible = estRupture;
+  /* disponible === false : produit ou boutique suspendu (cas des favoris) */
+  const estRetire    = produit.disponible === false;
+  const indisponible = estRupture || estRetire;
 
   const handleAjouterAuPanier = async (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
+    /* Produit à options (taille, couleur…) : le choix se fait sur la fiche */
+    if (produit.aCombinaisons) {
+      navigate(`/produit/${produit.slug}`);
+      return;
+    }
     await ajouterAuPanier(produit._id);
   };
 
@@ -68,7 +76,7 @@ export default function CarteProduit({ produit }: Props) {
         {indisponible && (
           <div className="absolute inset-0 flex items-center justify-center bg-black/30">
             <span className="bg-white text-gray-700 text-xs font-bold px-3 py-1 rounded-lg shadow">
-              Rupture de stock
+              {estRetire ? 'Indisponible' : 'Rupture de stock'}
             </span>
           </div>
         )}
@@ -122,11 +130,13 @@ export default function CarteProduit({ produit }: Props) {
         {produit.vendeur && (
           <p className="text-xs text-gray-400 mb-3 truncate">
             par {produit.vendeur.nomEntreprise}
+            {produit.vendeur.adresse?.ville && <> · {produit.vendeur.adresse.ville}</>}
           </p>
         )}
 
         {/* Prix */}
         <div className="mt-auto pt-3 border-t border-gray-100">
+          {produit.prixVariable && <span className="block text-[11px] text-gray-400 leading-none mb-0.5">À partir de</span>}
           <span className="font-black text-sm sm:text-base text-[#011023]">{formatPrix(prixAffiche)}</span>
           {aPromotion && (
             <span className="block sm:inline sm:ml-2 text-xs text-gray-400 line-through">{formatPrix(produit.prix)}</span>
@@ -145,8 +155,8 @@ export default function CarteProduit({ produit }: Props) {
                 ? 'bg-gray-300 cursor-not-allowed'
                 : 'bg-[#011023] group-hover:bg-[#FC7701] group-hover:scale-105',
             ].join(' ')}
-            title={indisponible ? 'Produit indisponible' : estFaible ? 'Ajouter au panier (stock limité)' : 'Ajouter au panier'}
-            aria-label={indisponible ? 'Produit indisponible' : 'Ajouter au panier'}
+            title={indisponible ? 'Produit indisponible' : produit.aCombinaisons ? 'Choisir les options' : estFaible ? 'Ajouter au panier (stock limité)' : 'Ajouter au panier'}
+            aria-label={indisponible ? 'Produit indisponible' : produit.aCombinaisons ? 'Choisir les options' : 'Ajouter au panier'}
           >
             <ShoppingCart size={16} />
           </button>

@@ -16,6 +16,9 @@ const PROJECTION_ACHETEUR = {
   notesVendeur:       0,
   adresseFacturation: 0,
   'paiement.reference': 0,
+  /* Relation commerciale ZANDOO ⇄ vendeur : ne concerne pas l'acheteur */
+  commission:         0,
+  montantNetVendeur:  0,
 };
 
 /**

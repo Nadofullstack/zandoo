@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import Avis from '../../models/Avis.js';
 import Vendeur from '../../models/Vendeur.js';
 import { nomPublic } from '../../services/avisService.js';
+import { notifierReponseAvis } from '../../services/notificationService.js';
 
 /**
  * Avis reçus sur les produits de la boutique du vendeur connecté.
@@ -95,8 +96,22 @@ export const repondreAvis = async (req, res) => {
       { _id: req.params.id, vendeur: vendeurId },
       { $set: { reponseVendeur: { texte, reponduAt: texte ? new Date() : null } } },
       { returnDocument: 'after' },
-    ).lean();
+    ).populate('produit', 'nom slug').lean();
     if (!avis) return res.status(404).json({ success: false, message: 'Avis introuvable.' });
+
+    /* Prévient le client (une fois par jour au plus si la réponse est retouchée) */
+    if (texte) {
+      Vendeur.findById(vendeurId).select('nomEntreprise').lean()
+        .then((v) => notifierReponseAvis({
+          acheteur:    avis.acheteur,
+          avisId:      String(avis._id),
+          nomBoutique: v?.nomEntreprise,
+          nomProduit:  avis.produit?.nom ?? 'votre produit',
+          slugProduit: avis.produit?.slug,
+          texte,
+        }))
+        .catch(() => {});
+    }
 
     return res.status(200).json({
       success: true,

@@ -6,6 +6,7 @@ import Interrupteur from '../../components/vendeur/livraison/Interrupteur';
 import CarteZone from '../../components/vendeur/livraison/CarteZone';
 import { nouvelleZone } from '../../components/vendeur/livraison/formulaireLivraison';
 import { useLivraisonVendeur } from '../../hooks/vendeur/useLivraisonVendeur';
+import { symboleDevise } from '../../utils/montants';
 
 const CHAMP = 'w-full px-4 py-2.5 border border-[#c4c6cd] rounded-xl text-sm text-primary focus:outline-none focus:ring-2 focus:border-accent focus:ring-accent/20';
 const CARTE = 'bg-white border border-gray-200 rounded-2xl p-6 space-y-5';
@@ -97,7 +98,7 @@ export default function LivraisonPage() {
                 {form.autresVillesActif && (
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     <div className="col-span-2 sm:col-span-1">
-                      <label htmlFor="autres-tarif" className="label-admin">Tarif (FCFA)</label>
+                      <label htmlFor="autres-tarif" className="label-admin">Tarif ({symboleDevise()})</label>
                       <input id="autres-tarif" type="number" min={0} step={100} value={form.tarifAutresVilles} onChange={(e) => modifier({ tarifAutresVilles: e.target.value })} placeholder="3000" className={CHAMP} />
                     </div>
                     <div>
@@ -121,7 +122,7 @@ export default function LivraisonPage() {
                 />
                 {form.gratuiteActif && (
                   <div className="max-w-xs">
-                    <label htmlFor="gratuite" className="label-admin">Montant minimum (FCFA)</label>
+                    <label htmlFor="gratuite" className="label-admin">Montant minimum ({symboleDevise()})</label>
                     <input id="gratuite" type="number" min={0} step={500} value={form.gratuiteDes} onChange={(e) => modifier({ gratuiteDes: e.target.value })} placeholder="50000" className={CHAMP} />
                   </div>
                 )}

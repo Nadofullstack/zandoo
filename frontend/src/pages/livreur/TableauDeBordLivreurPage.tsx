@@ -8,10 +8,8 @@ import {
   type StatistiquesLivreur,
   type CommandeLivreur,
 } from '../../services/livreur/livreurDashboardService';
+import { formatMontant as formatPrix } from '../../utils/montants';
 
-function formatPrix(prix: number) {
-  return new Intl.NumberFormat('fr-FR').format(prix) + ' FCFA';
-}
 function formatDate(iso: string) {
   return new Date(iso).toLocaleString('fr-FR', {
     day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit',

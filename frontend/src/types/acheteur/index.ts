@@ -28,13 +28,32 @@ export interface ProduitResume {
   variantesPhotos?: { nom: string; photos: string[] }[];
   prix: number;
   prixPromotionnel?: number;
+  /** Prix réellement payé (promo incluse) — renvoyé par la recherche catalogue */
+  prixEffectif?: number;
+  /** Combinaisons à des prix différents : prixEffectif est un « à partir de » */
+  prixVariable?: boolean;
   categorie: { _id: string; nom: string; slug: string };
-  vendeur: { _id: string; nomEntreprise: string };
+  vendeur: { _id: string; nomEntreprise: string; slug?: string | null; adresse?: { ville?: string } };
   enStock?: boolean;
   statut?: 'en_stock' | 'faible' | 'en_rupture';
   /** Note moyenne des avis publiés (0 si aucun avis) */
   noteMoyenne?: number;
   nombreAvis?: number;
+  /** false : produit ou boutique suspendu (ex. dans les favoris) */
+  disponible?: boolean;
+  /** true : l'acheteur doit choisir une option (taille, couleur…) sur la fiche */
+  aCombinaisons?: boolean;
+}
+
+/** Combinaison proposée à l'acheteur (actives uniquement) */
+export interface CombinaisonPublique {
+  _id: string;
+  valeurs: { nom: string; valeur: string }[];
+  reference?: string;
+  prix?: number | null;
+  prixPromotionnel?: number | null;
+  stock: number;
+  photo?: string | null;
 }
 
 export interface ProduitDetail extends ProduitResume {
@@ -44,6 +63,7 @@ export interface ProduitDetail extends ProduitResume {
   reference?: string;
   attributs?: { nom: string; valeur: string }[];
   variantes?: { nom: string; valeurs: string[] }[];
+  combinaisons?: CombinaisonPublique[];
   categorie: { _id: string; nom: string; slug: string; attributs?: unknown[] };
   vendeur: VendeurResume;
 }
@@ -74,14 +94,25 @@ export interface LignePanier {
   produit: ProduitPanier;
   vendeur: { _id: string; nomEntreprise: string; logo?: string | null };
   quantite: number;
+  /** Libellé de l'option choisie, ex. "Rouge / M" */
   variante: string;
+  combinaison?: string | null;
+  /** Prix unitaire réel (combinaison / promotion comprises) */
+  prixUnitaire?: number;
+  /** Stock réellement disponible pour cette ligne (combinaison ou produit) */
+  stockDisponible?: number;
+  /** false : produit ou boutique suspendu, rupture… (exclu du total, bloque la commande) */
+  disponible?: boolean;
+  raisonIndisponible?: string | null;
 }
 
 export interface Panier {
   _id: string;
   lignes: LignePanier[];
+  /** Total des seuls articles disponibles */
   total: number;
   nombreArticles: number;
+  nombreIndisponibles?: number;
 }
 
 export interface ReponsePanier {
@@ -154,11 +185,15 @@ export interface ReponseCategories {
 
 /* ── Paramètres de filtre catalogue ──────────────────────────────────────── */
 
-export type TriCatalogue = 'recent' | 'prix_asc' | 'prix_desc' | 'nom_asc';
+export type TriCatalogue = 'pertinence' | 'recent' | 'prix_asc' | 'prix_desc' | 'nom_asc' | 'note';
 
 export interface FiltresCatalogue {
   categorie?: string;
   recherche?: string;
+  /** Slug (ou identifiant) de la boutique */
+  vendeur?: string;
+  /** Ville de la boutique */
+  ville?: string;
   tri?: TriCatalogue;
   prixMin?: number;
   prixMax?: number;

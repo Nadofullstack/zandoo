@@ -13,10 +13,9 @@ import BoutonDiscuter from '../../components/messagerie/BoutonDiscuter';
 import EtoilesNote from '../../components/ui/EtoilesNote';
 import SectionAvisProduit from '../../components/acheteur/avis/SectionAvisProduit';
 import { lienBoutique } from '../../services/acheteur/acheteurBoutiqueService';
-
-function formatPrix(prix: number): string {
-  return new Intl.NumberFormat('fr-FR').format(prix) + ' FCFA';
-}
+import SelecteurCombinaison from '../../components/acheteur/produit/SelecteurCombinaison';
+import { correspond, prixPaye } from '../../utils/combinaisons';
+import { formatMontant as formatPrix } from '../../utils/montants';
 
 export default function DetailProduitPage() {
   const { slug = '' } = useParams<{ slug: string }>();
@@ -65,22 +64,62 @@ export default function DetailProduitPage() {
     );
   }
 
-  const prixAffiche = produit.prixPromotionnel ?? produit.prix;
-  /* Quantité maximale : stock disponible, plafonné à 99 par ajout */
-  const quantiteMax = Math.max(1, Math.min(99, produit.quantiteDisponible ?? 99));
-  const aPromotion  = !!produit.prixPromotionnel && produit.prixPromotionnel < produit.prix;
-  const remise      = aPromotion
-    ? Math.round(((produit.prix - prixAffiche) / produit.prix) * 100)
-    : 0;
+  /* ── Options & combinaisons ─────────────────────── */
+  const options          = (produit.variantes ?? []).filter((v) => v.valeurs.length > 0);
+  const combinaisons     = produit.combinaisons ?? [];
+  const avecCombinaisons = combinaisons.length > 0;
+  const optionsManquantes = options.filter((o) => !variantesSelectionnees[o.nom]).map((o) => o.nom);
+  const combinaisonChoisie = avecCombinaisons && optionsManquantes.length === 0
+    ? combinaisons.find((c) => correspond(c, variantesSelectionnees)) ?? null
+    : null;
 
-  /* Construit la chaîne variante ex: "Taille: M, Couleur: Rouge" */
+  /* Choix d'une valeur : si elle n'existe pas avec les autres choix, on repart de celle-ci */
+  const choisirValeur = (nomOption: string, valeur: string | null) => {
+    setQuantite(1);
+    setVariantesSelectionnees((prev) => {
+      const suivant = { ...prev };
+      if (valeur === null) { delete suivant[nomOption]; return suivant; }
+      suivant[nomOption] = valeur;
+      if (avecCombinaisons && !combinaisons.some((c) => correspond(c, suivant))) return { [nomOption]: valeur };
+      return suivant;
+    });
+  };
+
+  /* ── Prix : celui de la combinaison choisie, sinon fourchette « à partir de » ── */
+  const prixCombinaisons = combinaisons.map((c) => prixPaye(produit, c).prix);
+  const prixMin = prixCombinaisons.length ? Math.min(...prixCombinaisons) : null;
+  const prixVariables = prixCombinaisons.length > 0 && Math.max(...prixCombinaisons) !== prixMin;
+  const { prix: prixAffiche, prixBarre } = combinaisonChoisie
+    ? prixPaye(produit, combinaisonChoisie)
+    : prixVariables
+      ? { prix: prixMin as number, prixBarre: null }
+      : prixPaye(produit, combinaisons[0] ?? null);
+  const aPromotion = prixBarre !== null;
+  const remise     = prixBarre !== null ? Math.round(((prixBarre - prixAffiche) / prixBarre) * 100) : 0;
+
+  /* ── Stock disponible pour le choix courant (plafonné à 99 par ajout) ── */
+  const stockCourant = combinaisonChoisie
+    ? combinaisonChoisie.stock
+    : avecCombinaisons ? null : (produit.quantiteDisponible ?? 99);
+  const quantiteMax = Math.max(1, Math.min(99, stockCourant ?? 1));
+  const choixEpuise = combinaisonChoisie !== null && combinaisonChoisie.stock <= 0;
+  const photoAffichee = combinaisonChoisie?.photo || produit.photoCouverture;
+
+  /* Anciens produits (options sans combinaisons) : libellé "Taille: M, Couleur: Rouge" */
   const varianteChaine = Object.entries(variantesSelectionnees)
     .map(([nom, valeur]) => `${nom}: ${valeur}`)
     .join(', ');
 
+  const peutAjouter = produit.enStock && !choixEpuise && (!avecCombinaisons || !!combinaisonChoisie);
+
   const handleAjouter = async () => {
+    if (!peutAjouter) return;
     setAjoutEnCours(true);
-    await ajouterAuPanier(produit._id, quantite, varianteChaine);
+    await ajouterAuPanier(
+      produit._id,
+      Math.min(quantite, quantiteMax),
+      combinaisonChoisie ? { combinaisonId: combinaisonChoisie._id } : { variante: varianteChaine },
+    );
     setAjoutEnCours(false);
   };
 
@@ -110,10 +149,10 @@ export default function DetailProduitPage() {
           {/* Galerie */}
           <div className="w-full max-w-xl mx-auto lg:max-w-none">
             <div className="aspect-square rounded-2xl overflow-hidden bg-gray-50 border border-gray-100">
-              {produit.photoCouverture ? (
+              {photoAffichee ? (
                 <img
-                  src={produit.photoCouverture}
-                  alt={produit.nom}
+                  src={photoAffichee}
+                  alt={combinaisonChoisie ? `${produit.nom} — ${combinaisonChoisie.valeurs.map((v) => v.valeur).join(' / ')}` : produit.nom}
                   className="w-full h-full object-cover"
                 />
               ) : (
@@ -153,10 +192,13 @@ export default function DetailProduitPage() {
             </a>
 
             {/* Prix */}
-            <div className="flex flex-wrap items-end gap-x-3 gap-y-1 mb-2">
+            <div className="flex flex-wrap items-end gap-x-3 gap-y-1 mb-2" aria-live="polite">
+              {prixVariables && !combinaisonChoisie && (
+                <span className="text-sm text-gray-500 mb-1.5">À partir de</span>
+              )}
               <span className="text-3xl sm:text-4xl font-extrabold text-[#011023]">{formatPrix(prixAffiche)}</span>
-              {aPromotion && (
-                <span className="text-lg text-gray-400 line-through mb-1">{formatPrix(produit.prix)}</span>
+              {aPromotion && prixBarre !== null && (
+                <span className="text-lg text-gray-400 line-through mb-1">{formatPrix(prixBarre)}</span>
               )}
             </div>
             {aPromotion && (
@@ -167,8 +209,29 @@ export default function DetailProduitPage() {
 
             <p className="text-gray-500 leading-relaxed mb-6 sm:mb-8 break-words whitespace-pre-line">{produit.description}</p>
 
-            {/* Variantes */}
-            {produit.variantes && produit.variantes.length > 0 && (
+            {/* Options avec combinaisons (stock / prix par combinaison) */}
+            {avecCombinaisons && (
+              <>
+                <SelecteurCombinaison
+                  options={options}
+                  combinaisons={combinaisons}
+                  selection={variantesSelectionnees}
+                  onChange={choisirValeur}
+                />
+                {combinaisonChoisie && (
+                  <p className={`-mt-3 mb-6 text-sm font-medium ${choixEpuise ? 'text-red-500' : combinaisonChoisie.stock <= 5 ? 'text-orange-500' : 'text-green-600'}`}>
+                    {choixEpuise
+                      ? 'Cette option est épuisée.'
+                      : combinaisonChoisie.stock <= 5
+                        ? `Plus que ${combinaisonChoisie.stock} en stock`
+                        : 'En stock'}
+                  </p>
+                )}
+              </>
+            )}
+
+            {/* Options sans combinaisons (anciens produits) */}
+            {!avecCombinaisons && produit.variantes && produit.variantes.length > 0 && (
               <div className="mb-6 space-y-4">
                 {produit.variantes.map((v, i) => (
                   <div key={i}>
@@ -238,7 +301,7 @@ export default function DetailProduitPage() {
             <div className="flex gap-3">
               <button
                 onClick={handleAjouter}
-                disabled={ajoutEnCours || !produit.enStock}
+                disabled={ajoutEnCours || !peutAjouter}
                 className="flex-1 cursor-pointer flex items-center justify-center gap-2 py-4 rounded-xl text-white font-bold transition-all hover:-translate-y-0.5 hover:shadow-lg hover:shadow-[#FC7701]/30 text-sm disabled:opacity-60 disabled:cursor-not-allowed disabled:transform-none"
                 style={{ background: 'linear-gradient(to right, #FC8900, #FC7700)' }}
               >
@@ -251,6 +314,16 @@ export default function DetailProduitPage() {
                   <>
                     <ShoppingCart size={18} />
                     Indisponible
+                  </>
+                ) : avecCombinaisons && optionsManquantes.length > 0 ? (
+                  <>
+                    <ShoppingCart size={18} />
+                    Choisissez : {optionsManquantes.join(', ')}
+                  </>
+                ) : choixEpuise ? (
+                  <>
+                    <ShoppingCart size={18} />
+                    Option épuisée
                   </>
                 ) : (
                   <>

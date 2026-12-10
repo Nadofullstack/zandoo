@@ -15,7 +15,7 @@ export type StatutCommande =
 /** Onglets de la page « Mes commandes » (regroupements de statuts côté API) */
 export type GroupeStatut = 'en_cours' | 'livree' | 'annulee';
 
-export type MethodePaiement = 'mobile_money' | 'carte_bancaire' | 'virement' | 'especes' | 'autre';
+export type MethodePaiement = 'en_ligne' | 'mobile_money' | 'carte_bancaire' | 'virement' | 'especes' | 'autre';
 
 export interface LigneCommande {
   _id: string;

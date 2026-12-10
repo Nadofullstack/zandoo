@@ -1,5 +1,8 @@
-import { Banknote, Smartphone } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Banknote, ShieldCheck, Smartphone } from 'lucide-react';
 import type { PaiementCheckout } from '../../../hooks/acheteur/useCheckout';
+import type { MethodePaiementCheckout } from '../../../services/acheteur/acheteurCheckoutService';
+import { getParametresPublics } from '../../../services/parametresService';
 
 interface Props {
   paiement: PaiementCheckout;
@@ -10,15 +13,33 @@ interface Props {
 
 /** Étape 3 — moyen de paiement. */
 export default function EtapePaiement({ paiement, onChange, contientRetrait }: Props) {
-  const METHODES = [
+  /* Paiement en ligne proposé seulement si l'administration l'a activé (et FedaPay configuré) */
+  const [enLigne, setEnLigne] = useState(false);
+  useEffect(() => {
+    getParametresPublics().then((p) => setEnLigne(p.paiementEnLigne)).catch(() => setEnLigne(false));
+  }, []);
+
+  /* Choix devenu indisponible (module désactivé entre-temps) : on le retire */
+  useEffect(() => {
+    if (!enLigne && paiement.methode === 'en_ligne') onChange({ methode: '', numeroMobile: '' });
+  }, [enLigne, paiement.methode, onChange]);
+
+  const METHODES: { valeur: MethodePaiementCheckout; titre: string; detail: string; icone: React.ReactNode }[] = [
+    enLigne
+      ? {
+        valeur: 'en_ligne',
+        titre: 'Payer en ligne',
+        detail: 'MTN MoMo, Moov Money ou carte bancaire — paiement sécurisé par FedaPay',
+        icone: <ShieldCheck size={18} className="text-gray-500" />,
+      }
+      : {
+        valeur: 'mobile_money',
+        titre: 'Mobile Money',
+        detail: 'MTN MoMo, Moov Money, Celtiis Cash',
+        icone: <Smartphone size={18} className="text-gray-500" />,
+      },
     {
-      valeur: 'mobile_money' as const,
-      titre: 'Mobile Money',
-      detail: 'MTN MoMo, Moov Money, Celtiis Cash',
-      icone: <Smartphone size={18} className="text-gray-500" />,
-    },
-    {
-      valeur: 'especes' as const,
+      valeur: 'especes',
       titre: contientRetrait ? 'Espèces à la remise' : 'Paiement à la livraison',
       detail: contientRetrait ? 'Payez en espèces à la livraison ou au retrait' : 'Payez en espèces à la réception du colis',
       icone: <Banknote size={18} className="text-gray-500" />,
@@ -51,6 +72,12 @@ export default function EtapePaiement({ paiement, onChange, contientRetrait }: P
                 <span className="block text-xs text-gray-500 mt-0.5">{m.detail}</span>
               </span>
             </button>
+
+            {actif && m.valeur === 'en_ligne' && (
+              <p className="mt-2 pl-4 text-xs text-gray-500">
+                Après confirmation, vous serez redirigé vers la page de paiement FedaPay. Votre commande est transmise aux boutiques dès que le paiement est validé.
+              </p>
+            )}
 
             {actif && m.valeur === 'mobile_money' && (
               <div className="mt-2 pl-4">

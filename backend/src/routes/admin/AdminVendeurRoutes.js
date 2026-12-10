@@ -6,6 +6,7 @@ import {
   modifierStatutVendeur,
   modifierNotesAdmin,
 } from '../../controllers/admin/AdminVendeurControleur.js';
+import { modifierCommissionVendeur } from '../../controllers/admin/AdminParametresControleur.js';
 import { protect, requireRole } from '../../middlewares/authentification.js';
 
 const routeur = Router();
@@ -27,5 +28,8 @@ routeur.patch('/:id/statut', modifierStatutVendeur);
 
 /* PATCH /api/admin/vendeurs/:id/notes   — notes internes admin */
 routeur.patch('/:id/notes', modifierNotesAdmin);
+
+/* PATCH /api/admin/vendeurs/:id/commission — taux propre (V2) ; null = taux par défaut */
+routeur.patch('/:id/commission', modifierCommissionVendeur);
 
 export default routeur;

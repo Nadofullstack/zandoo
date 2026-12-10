@@ -14,6 +14,7 @@ import {
   modifierQuantite as apiModifier,
   retirerDuPanier as apiRetirer,
   viderPanier as apiVider,
+  type OptionsAjoutPanier,
 } from '../services/acheteur/acheteurPanierService';
 import { lireSession } from '../services/auth/authService';
 
@@ -34,7 +35,7 @@ interface EtatPanier {
 
 interface ActionsPanier {
   chargerPanier: () => Promise<void>;
-  ajouterAuPanier: (produitId: string, quantite?: number, variante?: string) => Promise<boolean>;
+  ajouterAuPanier: (produitId: string, quantite?: number, options?: OptionsAjoutPanier) => Promise<boolean>;
   modifierQuantite: (ligneId: string, quantite: number) => Promise<void>;
   retirerDuPanier: (ligneId: string) => Promise<void>;
   viderPanier: () => Promise<void>;
@@ -96,7 +97,7 @@ export function PanierProvider({ children }: { children: ReactNode }) {
 
   /* ── Ajouter au panier ────────────────────────────────────────────────── */
   const ajouterAuPanier = useCallback(
-    async (produitId: string, quantite = 1, variante = ''): Promise<boolean> => {
+    async (produitId: string, quantite = 1, options: OptionsAjoutPanier = {}): Promise<boolean> => {
       if (!estConnecte) {
         /* Rediriger vers la page de connexion avec l'URL de retour */
         navigate('/connexion', {
@@ -105,7 +106,7 @@ export function PanierProvider({ children }: { children: ReactNode }) {
         return false;
       }
       try {
-        const rep = await apiAjouter(produitId, quantite, variante);
+        const rep = await apiAjouter(produitId, quantite, options);
         setPanier(rep.data.panier);
         afficherNotification('succes', 'Produit ajouté au panier !');
         return true;

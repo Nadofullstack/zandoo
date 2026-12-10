@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
-import Notification from '../models/Notification.js';
+import Notification, { CATEGORIES_NOTIFICATION, preferencesEffectives } from '../models/Notification.js';
+import User from '../models/User.js';
 
 /**
  * Notifications in-app de l'utilisateur connecté — /api/notifications.
@@ -45,11 +46,61 @@ export const getNombreNonLues = async (req, res) => {
 /* PATCH /:id/lue */
 export const marquerNotificationLue = async (req, res) => {
   try {
-    if (!mongoose.isValidObjectId(req.params.id)) return res.status(404).json({ success: false, message: 'Notification introuvable.' });
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) return res.status(404).json({ success: false, message: 'Notification introuvable.' });
     await Notification.updateOne({ _id: req.params.id, destinataire: req.user._id, luAt: null }, { $set: { luAt: new Date() } });
     return res.status(200).json({ success: true });
   } catch (erreur) {
     return erreurServeur(res, 'marquerNotificationLue', erreur);
+  }
+};
+
+/* GET /preferences — préférences effectives + description des catégories */
+export const getPreferences = async (req, res) => {
+  try {
+    const user = await User.findById(req.user._id).select('preferencesNotifications').lean();
+    return res.status(200).json({
+      success: true,
+      data: {
+        preferences: preferencesEffectives(user?.preferencesNotifications),
+        /* Canaux proposés par catégorie (l'interface n'affiche que ceux-là) */
+        canaux: Object.fromEntries(Object.entries(CATEGORIES_NOTIFICATION).map(([c, d]) => [c, d.email ? ['app', 'email'] : ['app']])),
+      },
+    });
+  } catch (erreur) {
+    return erreurServeur(res, 'getPreferences', erreur);
+  }
+};
+
+/* PUT /preferences   { messages: { app, email }, promotions: { app }, … } (partiel accepté) */
+export const modifierPreferences = async (req, res) => {
+  try {
+    const corps = req.body ?? {};
+    const maj = {};
+    /* Liste blanche stricte : seules les catégories et canaux connus, en booléens */
+    for (const [categorie, def] of Object.entries(CATEGORIES_NOTIFICATION)) {
+      const valeur = corps[categorie];
+      if (!valeur || typeof valeur !== 'object') continue;
+      for (const canal of def.email ? ['app', 'email'] : ['app']) {
+        if (valeur[canal] === undefined) continue;
+        if (typeof valeur[canal] !== 'boolean') {
+          return res.status(422).json({ success: false, message: `Valeur invalide pour ${categorie}.${canal}.` });
+        }
+        maj[`preferencesNotifications.${categorie}.${canal}`] = valeur[canal];
+      }
+    }
+    if (!Object.keys(maj).length) {
+      return res.status(422).json({ success: false, message: 'Aucune préférence à modifier.' });
+    }
+
+    const user = await User.findByIdAndUpdate(req.user._id, { $set: maj }, { returnDocument: 'after' })
+      .select('preferencesNotifications').lean();
+    return res.status(200).json({
+      success: true,
+      message: 'Préférences enregistrées.',
+      data: { preferences: preferencesEffectives(user?.preferencesNotifications) },
+    });
+  } catch (erreur) {
+    return erreurServeur(res, 'modifierPreferences', erreur);
   }
 };
 

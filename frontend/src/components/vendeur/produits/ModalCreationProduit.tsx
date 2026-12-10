@@ -8,7 +8,11 @@ import OngletPrix from './OngletPrix';
 import OngletVariantes from './OngletVariantes';
 import { getProduitParId as getProduitParIdAdmin } from '../../../services/admin/adminProduitService';
 import { getCategoriesPlates } from '../../../services/admin/adminCategorieService';
-import type { Categorie, StatutProduit, VarianteProduit } from '../../../types/admin';
+import type { Categorie, StatutProduit, VarianteProduit, CombinaisonProduit } from '../../../types/admin';
+import type { CombinaisonForm } from './TableauCombinaisons';
+import {
+  MAX_COMBINAISONS, nombreCombinaisons, synchroniserCombinaisons, type ValeurOption,
+} from '../../../utils/combinaisons';
 
 /* ── Types ───────────────────────────────────────────────────────────────── */
 interface Props {
@@ -42,18 +46,49 @@ interface EtatForm {
   nom: string; reference: string; description: string; categorieId: string;
   prix: string; prixPromotionnel: string; quantiteDisponible: string;
   statut: StatutProduit; variantes: VarianteProduit[];
+  combinaisons: CombinaisonForm[];
 }
 interface EtatErreurs {
   nom?: string; reference?: string; description?: string; categorieId?: string;
   couverture?: string; prix?: string; prixPromotionnel?: string;
   quantiteDisponible?: string; global?: string;
+  /** Erreur générale de l'onglet Variantes */
+  variantes?: string;
+  /** Erreur par ligne du tableau des combinaisons */
+  combinaisons?: Record<number, string>;
 }
 
 const INIT: EtatForm = {
   nom: '', reference: '', description: '', categorieId: '',
   prix: '', prixPromotionnel: '', quantiteDisponible: '',
-  statut: 'en_stock', variantes: [],
+  statut: 'en_stock', variantes: [], combinaisons: [],
 };
+
+/** Nouvelle combinaison vide (stock à saisir) */
+const nouvelleCombinaison = (valeurs: ValeurOption[]): CombinaisonForm => ({
+  valeurs, reference: '', prix: '', prixPromotionnel: '', stock: '', actif: true, photo: null,
+});
+
+/**
+ * Applique de nouvelles options au formulaire et régénère les combinaisons en
+ * conservant celles déjà saisies. Au-delà de la limite, les combinaisons ne sont
+ * pas régénérées (l'onglet affiche l'erreur) pour ne rien perdre.
+ */
+const avecOptions = (form: EtatForm, variantes: VarianteProduit[]): EtatForm => {
+  /* Option avec valeurs mais nom vide (en cours de saisie) : on attend, sinon cette
+     dimension disparaîtrait des combinaisons et les saisies seraient perdues */
+  const saisieEnCours = variantes.some((v) => v.valeurs.length > 0 && !v.nom.trim());
+  const garder = saisieEnCours || nombreCombinaisons(variantes) > MAX_COMBINAISONS;
+  return {
+    ...form,
+    variantes,
+    combinaisons: garder
+      ? form.combinaisons
+      : synchroniserCombinaisons(variantes, form.combinaisons, nouvelleCombinaison),
+  };
+};
+
+const estEntierPositif = (v: string) => v !== '' && Number.isInteger(Number(v)) && Number(v) >= 0;
 
 const ONGLETS: { id: Onglet; libelle: string; icone: React.ElementType }[] = [
   { id: 'infos',     libelle: 'Informations', icone: Package    },
@@ -121,6 +156,16 @@ export default function ModalCreationProduit({
             quantiteDisponible: String(p.quantiteDisponible),
             statut:             p.statut,
             variantes:          p.variantes ?? [],
+            combinaisons:       (p.combinaisons ?? []).map((c: CombinaisonProduit) => ({
+              _id:              c._id,
+              valeurs:          c.valeurs,
+              reference:        c.reference ?? '',
+              prix:             c.prix !== null && c.prix !== undefined ? String(c.prix) : '',
+              prixPromotionnel: c.prixPromotionnel !== null && c.prixPromotionnel !== undefined ? String(c.prixPromotionnel) : '',
+              stock:            String(c.stock ?? 0),
+              actif:            c.actif !== false,
+              photo:            c.photo ?? null,
+            })),
           });
           if (p.photoCouverture) {
             setCouverture({ fichier: null, preview: p.photoCouverture, uploadee: true });
@@ -149,7 +194,9 @@ export default function ModalCreationProduit({
     setVariantesPhotos([]);
     if (videoPreview?.startsWith('blob:')) URL.revokeObjectURL(videoPreview);
     setVideoPreview(null); setVideoUrl(null); setVideoFichier(null);
-  }, [couverture, variantesPhotos, videoPreview]);
+    /* Aperçus des photos de combinaison (un même aperçu peut servir à plusieurs lignes) */
+    form.combinaisons.forEach((c) => { if (c.photoApercu?.startsWith('blob:')) URL.revokeObjectURL(c.photoApercu); });
+  }, [couverture, variantesPhotos, videoPreview, form.combinaisons]);
 
   const handleFermer = () => { reset(); onFermer(); };
   if (!ouvert) return null;
@@ -234,16 +281,95 @@ export default function ModalCreationProduit({
     setVideoFichier(null); setVideoPreview(null); setVideoUrl(null);
   };
 
+  /* Options : chaque modification régénère les combinaisons (saisies conservées) */
+  const effacerErreursVariantes = () => setErreurs((p) => ({ ...p, variantes: undefined, combinaisons: undefined }));
   const ajouterVariante = () =>
     setForm((p) => ({ ...p, variantes: [...p.variantes, { nom: '', valeurs: [] }] }));
-  const modifierNomVariante = (i: number, nom: string) =>
-    setForm((p) => { const v = [...p.variantes]; v[i] = { ...v[i], nom }; return { ...p, variantes: v }; });
-  const ajouterValeurVariante = (i: number, valeur: string) =>
-    setForm((p) => { const v = [...p.variantes]; v[i] = { ...v[i], valeurs: [...v[i].valeurs, valeur] }; return { ...p, variantes: v }; });
-  const supprimerValeurVariante = (iV: number, iK: number) =>
-    setForm((p) => { const v = [...p.variantes]; v[iV] = { ...v[iV], valeurs: v[iV].valeurs.filter((_, k) => k !== iK) }; return { ...p, variantes: v }; });
-  const supprimerVariante = (i: number) =>
-    setForm((p) => ({ ...p, variantes: p.variantes.filter((_, k) => k !== i) }));
+  const modifierNomVariante = (i: number, nom: string) => {
+    effacerErreursVariantes();
+    setForm((p) => { const v = [...p.variantes]; v[i] = { ...v[i], nom: nom.slice(0, 50) }; return avecOptions(p, v); });
+  };
+  const ajouterValeurVariante = (i: number, valeur: string) => {
+    effacerErreursVariantes();
+    setForm((p) => {
+      const propre = valeur.trim().slice(0, 50);
+      /* Pas de doublon (insensible à la casse) */
+      if (!propre || p.variantes[i].valeurs.some((x) => x.toLowerCase() === propre.toLowerCase())) return p;
+      const v = [...p.variantes]; v[i] = { ...v[i], valeurs: [...v[i].valeurs, propre] };
+      return avecOptions(p, v);
+    });
+  };
+  const supprimerValeurVariante = (iV: number, iK: number) => {
+    effacerErreursVariantes();
+    setForm((p) => { const v = [...p.variantes]; v[iV] = { ...v[iV], valeurs: v[iV].valeurs.filter((_, k) => k !== iK) }; return avecOptions(p, v); });
+  };
+  const supprimerVariante = (i: number) => {
+    effacerErreursVariantes();
+    setForm((p) => avecOptions(p, p.variantes.filter((_, k) => k !== i)));
+  };
+
+  const modifierCombinaison = (i: number, champ: keyof CombinaisonForm, valeur: string | boolean) => {
+    setErreurs((p) => ({ ...p, combinaisons: undefined, variantes: undefined }));
+    setForm((p) => {
+      const c = [...p.combinaisons];
+      c[i] = { ...c[i], [champ]: valeur };
+      /* Sans prix propre, pas de promotion propre */
+      if (champ === 'prix' && !valeur) c[i].prixPromotionnel = '';
+      return { ...p, combinaisons: c };
+    });
+  };
+  /* Photo d'une combinaison : téléversée seulement à l'enregistrement du produit.
+     Les aperçus blob: ne sont libérés qu'à la fermeture (ils peuvent être partagés). */
+  const choisirPhotoCombinaison = (i: number, fichier: File | null) =>
+    setForm((p) => {
+      const c = [...p.combinaisons];
+      c[i] = fichier
+        ? { ...c[i], photoFichier: fichier, photoApercu: URL.createObjectURL(fichier) }
+        : { ...c[i], photoFichier: null, photoApercu: null, photo: null };
+      return { ...p, combinaisons: c };
+    });
+  const photoPourMemeValeur = (i: number) =>
+    setForm((p) => {
+      const source = p.combinaisons[i];
+      const valeur = source.valeurs[0]?.valeur;
+      return {
+        ...p,
+        combinaisons: p.combinaisons.map((c) => (c.valeurs[0]?.valeur === valeur
+          ? { ...c, photo: source.photo ?? null, photoFichier: source.photoFichier ?? null, photoApercu: source.photoApercu ?? null }
+          : c)),
+      };
+    });
+
+  /** Téléverse les nouvelles photos de combinaisons (par lots de 10) et renvoie l'URL finale de chacune */
+  const uploaderPhotosCombinaisons = async (): Promise<(string | null)[]> => {
+    const fichiers = [...new Set(form.combinaisons.map((c) => c.photoFichier).filter((f): f is File => !!f))];
+    const urls = new Map<File, string>();
+    for (let i = 0; i < fichiers.length; i += 10) {
+      const lot = fichiers.slice(i, i + 10);
+      setUploadEnCours(true);
+      const resultat = await fnUploadPhotos(lot);
+      lot.forEach((f, k) => { if (resultat[k]) urls.set(f, resultat[k]); });
+    }
+    setUploadEnCours(false);
+    /* Mémorise les URL : si l'enregistrement échoue, un nouvel essai ne re-téléverse pas */
+    if (urls.size) {
+      setForm((p) => ({
+        ...p,
+        combinaisons: p.combinaisons.map((c) => {
+          const url = c.photoFichier ? urls.get(c.photoFichier) : undefined;
+          return url ? { ...c, photo: url, photoFichier: null } : c;
+        }),
+      }));
+    }
+    return form.combinaisons.map((c) => (c.photoFichier ? urls.get(c.photoFichier) ?? null : c.photo ?? null));
+  };
+
+  const appliquerATous = (champ: 'stock' | 'prix', valeur: string) =>
+    setForm((p) => ({ ...p, combinaisons: p.combinaisons.map((c) => ({ ...c, [champ]: valeur })) }));
+
+  const stockCombinaisons = form.combinaisons.length
+    ? form.combinaisons.filter((c) => c.actif).reduce((t, c) => t + (Number(c.stock) || 0), 0)
+    : null;
 
   /* ── Upload helpers ── */
   const uploaderCouverture = async (): Promise<string | null> => {
@@ -285,14 +411,32 @@ export default function ModalCreationProduit({
       e.prix = 'Prix invalide.';
     if (form.prixPromotionnel && (isNaN(Number(form.prixPromotionnel)) || Number(form.prixPromotionnel) >= Number(form.prix)))
       e.prixPromotionnel = 'Le prix promo doit être inférieur au prix normal.';
-    if (!form.quantiteDisponible || !Number.isInteger(Number(form.quantiteDisponible)) || Number(form.quantiteDisponible) < 0)
+    /* Stock : saisi globalement, ou combinaison par combinaison */
+    if (!form.combinaisons.length && !estEntierPositif(form.quantiteDisponible))
       e.quantiteDisponible = 'Quantité invalide (entier ≥ 0).';
+
+    if (nombreCombinaisons(form.variantes) > MAX_COMBINAISONS) {
+      e.variantes = `Trop de combinaisons (${MAX_COMBINAISONS} maximum).`;
+    } else if (form.variantes.some((v) => v.valeurs.length > 0 && !v.nom.trim())) {
+      e.variantes = 'Donnez un nom à chaque option (ex. Taille).';
+    }
+
+    const errCombi: Record<number, string> = {};
+    form.combinaisons.forEach((c, i) => {
+      if (!estEntierPositif(c.stock)) errCombi[i] = 'Stock requis (entier ≥ 0).';
+      else if (c.prix !== '' && (isNaN(Number(c.prix)) || Number(c.prix) < 0)) errCombi[i] = 'Prix invalide.';
+      else if (c.prixPromotionnel !== '' && (isNaN(Number(c.prixPromotionnel)) || Number(c.prixPromotionnel) >= Number(c.prix)))
+        errCombi[i] = 'Le prix promo doit être inférieur au prix.';
+    });
+    if (Object.keys(errCombi).length) e.combinaisons = errCombi;
+
     setErreurs(e);
     const nbErr = Object.keys(e).length;
     if (nbErr > 0) {
       if (e.nom || e.reference || e.description || e.categorieId) setOnglet('infos');
       else if (e.couverture) setOnglet('medias');
-      else setOnglet('prix');
+      else if (e.prix || e.prixPromotionnel || e.quantiteDisponible) setOnglet('prix');
+      else setOnglet('variantes');
     }
     return nbErr === 0;
   };
@@ -306,6 +450,7 @@ export default function ModalCreationProduit({
     try {
       const urlCouverture = await uploaderCouverture();
       const urlsVariantes = await uploaderVariantesPhotos();
+      const photosCombinaisons = await uploaderPhotosCombinaisons();
 
       let urlVideo: string | null | undefined = videoUrl;
       if (videoFichier && !videoUrl) {
@@ -325,12 +470,23 @@ export default function ModalCreationProduit({
         categorie:          form.categorieId,
         prix:               form.prix,
         prixPromotionnel:   form.prixPromotionnel || undefined,
-        quantiteDisponible: form.quantiteDisponible,
-        enStock:            Number(form.quantiteDisponible) > 0,
+        /* Avec des combinaisons, le serveur recalcule le stock global */
+        quantiteDisponible: stockCombinaisons ?? form.quantiteDisponible,
+        enStock:            (stockCombinaisons ?? Number(form.quantiteDisponible)) > 0,
         photoCouverture:    urlCouverture ?? undefined,
         variantesPhotos:    urlsVariantes,
         video:              urlVideo ?? undefined,
-        variantes:          form.variantes.filter((v) => v.nom.trim()),
+        variantes:          form.variantes.filter((v) => v.nom.trim() && v.valeurs.length),
+        combinaisons:       form.combinaisons.map((c, i) => ({
+          ...(c._id ? { _id: c._id } : {}),
+          valeurs:          c.valeurs,
+          reference:        c.reference.trim(),
+          prix:             c.prix === '' ? null : Number(c.prix),
+          prixPromotionnel: c.prix === '' || c.prixPromotionnel === '' ? null : Number(c.prixPromotionnel),
+          stock:            Number(c.stock),
+          actif:            c.actif,
+          photo:            photosCombinaisons[i] ?? null,
+        })),
         statut:             form.statut,
       } as never;
 
@@ -352,7 +508,8 @@ export default function ModalCreationProduit({
   const aErreurOnglet = (id: Onglet) =>
     (id === 'infos'  && (erreurs.nom || erreurs.reference || erreurs.description || erreurs.categorieId)) ||
     (id === 'medias' && erreurs.couverture) ||
-    (id === 'prix'   && (erreurs.prix || erreurs.prixPromotionnel || erreurs.quantiteDisponible));
+    (id === 'prix'   && (erreurs.prix || erreurs.prixPromotionnel || erreurs.quantiteDisponible)) ||
+    (id === 'variantes' && (erreurs.variantes || erreurs.combinaisons));
 
   /* ── Rendu ── */
   return (
@@ -452,16 +609,26 @@ export default function ModalCreationProduit({
                     form={{ prix: form.prix, prixPromotionnel: form.prixPromotionnel, quantiteDisponible: form.quantiteDisponible }}
                     erreurs={{ prix: erreurs.prix, prixPromotionnel: erreurs.prixPromotionnel, quantiteDisponible: erreurs.quantiteDisponible }}
                     onChange={handleChange as (e: React.ChangeEvent<HTMLInputElement>) => void}
+                    stockCombinaisons={stockCombinaisons}
                   />
                 )}
                 {onglet === 'variantes' && (
                   <OngletVariantes
                     variantes={form.variantes}
+                    combinaisons={form.combinaisons}
+                    prixProduit={form.prix}
+                    erreursCombinaisons={erreurs.combinaisons ?? {}}
+                    erreurGlobale={erreurs.variantes}
                     onAjouter={ajouterVariante}
                     onNomChange={modifierNomVariante}
                     onAjouterValeur={ajouterValeurVariante}
                     onSupprimerValeur={supprimerValeurVariante}
                     onSupprimer={supprimerVariante}
+                    onModifierCombinaison={modifierCombinaison}
+                    onAppliquerATous={appliquerATous}
+                    onGenerer={() => setForm((p) => avecOptions(p, p.variantes))}
+                    onPhoto={choisirPhotoCombinaison}
+                    onPhotoPourValeur={photoPourMemeValeur}
                   />
                 )}
               </>

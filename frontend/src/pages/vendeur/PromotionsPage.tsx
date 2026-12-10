@@ -4,6 +4,7 @@ import DispositionVendeur from '../../components/vendeur/layout/DispositionVende
 import Alert from '../../components/ui/Alert';
 import { usePromotionsVendeur } from '../../hooks/vendeur/usePromotionsVendeur';
 import type { ProduitPromotion } from '../../types/vendeur';
+import { formatMontant, symboleDevise } from '../../utils/montants';
 
 interface ModalPromotion {
   ouvert: boolean;
@@ -74,9 +75,9 @@ export default function PromotionsPage() {
                 </div>
                 <p className="mt-1.5 text-sm">
                   <span className="font-bold text-accent">
-                    {p.prixPromotionnel ? `${p.prixPromotionnel.toLocaleString('fr-FR')} FCFA` : '—'}
+                    {p.prixPromotionnel ? formatMontant(p.prixPromotionnel) : '—'}
                   </span>
-                  <span className="ml-2 text-xs text-[#74777d] line-through">{p.prix.toLocaleString('fr-FR')} FCFA</span>
+                  <span className="ml-2 text-xs text-[#74777d] line-through">{formatMontant(p.prix)}</span>
                 </p>
                 <div className="flex items-center justify-end gap-2 mt-3 pt-3 border-t border-gray-100">
                   {enCours ? <Loader2 size={16} className="animate-spin text-accent" /> : (
@@ -120,9 +121,9 @@ export default function PromotionsPage() {
                   return (
                     <tr key={p._id} className="hover:bg-gray-50/60 transition-colors">
                       <td className="px-4 py-3.5 font-semibold text-primary">{p.nom}</td>
-                      <td className="px-4 py-3.5 text-[#74777d]">{p.prix.toLocaleString('fr-FR')} FCFA</td>
+                      <td className="px-4 py-3.5 text-[#74777d]">{formatMontant(p.prix)}</td>
                       <td className="px-4 py-3.5 font-bold text-accent">
-                        {p.prixPromotionnel ? `${p.prixPromotionnel.toLocaleString('fr-FR')} FCFA` : '—'}
+                        {p.prixPromotionnel ? formatMontant(p.prixPromotionnel) : '—'}
                       </td>
                       <td className="px-4 py-3.5">
                         {reduction !== null && (
@@ -182,11 +183,11 @@ export default function PromotionsPage() {
             </div>
             <p className="text-sm text-[#74777d] mb-4">
               Produit : <strong className="text-primary">{modal.produit.nom}</strong><br />
-              Prix normal : <strong className="text-primary">{modal.produit.prix.toLocaleString('fr-FR')} FCFA</strong>
+              Prix normal : <strong className="text-primary">{formatMontant(modal.produit.prix)}</strong>
             </p>
             <div className="mb-5">
               <label htmlFor="prix-promo" className="block text-xs font-semibold text-[#74777d] uppercase tracking-wider mb-1.5">
-                Prix promotionnel (FCFA)
+                Prix promotionnel ({symboleDevise()})
               </label>
               <input
                 id="prix-promo"

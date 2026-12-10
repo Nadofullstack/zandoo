@@ -15,6 +15,20 @@ export interface VarianteProduit {
   valeurs: string[];
 }
 
+/** Combinaison vendable d'options (ex. Rouge / M) avec son propre stock */
+export interface CombinaisonProduit {
+  /** Absent pour une combinaison pas encore enregistrée */
+  _id?: string;
+  valeurs: { nom: string; valeur: string }[];
+  reference?: string;
+  /** null = prix du produit */
+  prix?: number | null;
+  prixPromotionnel?: number | null;
+  stock: number;
+  photo?: string | null;
+  actif?: boolean;
+}
+
 export interface AttributProduit {
   nom: string;
   valeur: string;
@@ -40,6 +54,7 @@ export interface Produit {
   quantiteDisponible: number;
   enStock: boolean;
   variantes: VarianteProduit[];
+  combinaisons?: CombinaisonProduit[];
   attributs: AttributProduit[];
   statut: StatutProduit;
   /** Modération par l'administration (indépendante du stock) */

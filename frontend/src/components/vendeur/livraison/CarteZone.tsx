@@ -1,6 +1,7 @@
 import { Trash2 } from 'lucide-react';
 import SaisieVilles from './SaisieVilles';
 import type { ZoneForm } from './formulaireLivraison';
+import { symboleDevise } from '../../../utils/montants';
 
 interface Props {
   zone: ZoneForm;
@@ -40,7 +41,7 @@ export default function CarteZone({ zone, index, onChange, onSupprimer }: Props)
 
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="col-span-2 sm:col-span-1">
-          <label htmlFor={`${id}-tarif`} className="label-admin">Tarif (FCFA)</label>
+          <label htmlFor={`${id}-tarif`} className="label-admin">Tarif ({symboleDevise()})</label>
           <input id={`${id}-tarif`} type="number" min={0} step={100} inputMode="numeric" value={zone.tarif} onChange={maj('tarif')} placeholder="1000" className={CHAMP} />
         </div>
         <div>

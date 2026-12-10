@@ -1,5 +1,6 @@
 import nodemailer from 'nodemailer';
 import env from '../config/env.js';
+import { formatMontant as formatMontantDevise } from '../config/referentiel.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Transporteur SMTP — singleton réutilisable
@@ -62,8 +63,8 @@ function safeUrl(value) {
   }
 }
 
-function formatMontant(montant) {
-  return new Intl.NumberFormat('fr-FR').format(montant) + ' FCFA';
+function formatMontant(montant, devise) {
+  return formatMontantDevise(montant, devise);
 }
 
 function libelleLivraison(adresse) {
@@ -219,10 +220,15 @@ function htmlConfirmationCommande({
 }) {
   const nbCommandes = commandes.length;
 
-  const totalGlobal = commandes.reduce(
-    (acc, c) => acc + c.total,
-    0
-  );
+  /* Un total par devise : des boutiques de pays différents ne s'additionnent pas */
+  const totauxParDevise = commandes.reduce((acc, c) => {
+    const d = c.devise ?? 'XOF';
+    acc[d] = (acc[d] ?? 0) + c.total;
+    return acc;
+  }, {});
+  const totalGlobal = Object.entries(totauxParDevise)
+    .map(([d, m]) => formatMontant(m, d))
+    .join(' + ');
 
   const lignesCommandes = commandes
     .map((c) => `
@@ -247,7 +253,7 @@ function htmlConfirmationCommande({
 
           <td style="padding:12px 16px;text-align:right;">
             <p style="margin:0;font-weight:700;color:#FC7701;font-size:14px;">
-              ${formatMontant(c.total)}
+              ${formatMontant(c.total, c.devise)}
             </p>
           </td>
 
@@ -269,7 +275,7 @@ function htmlConfirmationCommande({
 
               <td style="padding:8px 16px;text-align:right;border-top:1px solid #f1f5f9;">
                 <p style="margin:0;font-size:13px;color:#374151;">
-                  ${formatMontant(l.sousTotal)}
+                  ${formatMontant(l.sousTotal, c.devise)}
                 </p>
               </td>
 
@@ -313,7 +319,7 @@ function htmlConfirmationCommande({
             </span>
 
             <span style="font-weight:900;color:#16a34a;font-size:18px;">
-              ${formatMontant(totalGlobal)}
+              ${totalGlobal}
             </span>
 
           </div>
@@ -365,7 +371,7 @@ function htmlNouvelleCommandeVendeur({ vendeurNom, commande }) {
         </td>
 
         <td style="padding:8px 12px;border-top:1px solid #f1f5f9;font-size:13px;text-align:right;color:#374151;">
-          ${formatMontant(l.sousTotal)}
+          ${formatMontant(l.sousTotal, commande.devise)}
         </td>
 
       </tr>
@@ -415,7 +421,7 @@ function htmlNouvelleCommandeVendeur({ vendeurNom, commande }) {
     <p style="font-weight:700;color:#011023;font-size:16px;text-align:right;margin:0 0 24px;">
       Total :
       <span style="color:#FC7701;">
-        ${formatMontant(commande.total)}
+        ${formatMontant(commande.total, commande.devise)}
       </span>
     </p>
 
@@ -564,7 +570,7 @@ function htmlAnnulationCommandeVendeur({ vendeurNom, commande, auteur, raison })
       Bonjour <strong>${escapeHtml(vendeurNom)}</strong>,
       ${escapeHtml((AUTEURS_ANNULATION[auteur] ?? 'Cette commande a été annulée').toLowerCase())} :
       <strong style="color:#FC7701;">${escapeHtml(commande.numero)}</strong>
-      (${formatMontant(commande.total)}).
+      (${formatMontant(commande.total, commande.devise)}).
     </p>
 
     ${
@@ -926,6 +932,31 @@ const envoyerEmailCompte = ({ email, sujet, titre, sousTitre, corps }) =>
     subject: `[ZANDOO] ${sujet}`,
     html: htmlEnveloppe({ titre, sousTitre, corps, anneeCourante: new Date().getFullYear() }),
   });
+
+/**
+ * Copie par e-mail d'une notification (nouveau message reçu hors ligne, avis…).
+ * `lien` est un chemin interne : il est préfixé par l'URL du site.
+ * Le pied de message renvoie vers les préférences pour se désabonner.
+ */
+export function envoyerEmailNotification({ email, nom, titre, contenu, lien }) {
+  const base = String(env.server.clientUrl || '').replace(/\/+$/, '');
+  const cheminSur = typeof lien === 'string' && lien.startsWith('/') && !lien.startsWith('//') ? lien : '/';
+  return envoyerEmailCompte({
+    email,
+    sujet: titre,
+    titre,
+    sousTitre: 'Notification',
+    corps: `
+      <h2 style="color:#011023;font-size:20px;font-weight:700;margin:0 0 12px;">Bonjour ${escapeHtml(nom || '')},</h2>
+      <p style="color:#011023;font-size:16px;font-weight:600;line-height:1.5;margin:0 0 8px;">${escapeHtml(titre)}</p>
+      ${contenu ? `<p style="color:#4b5563;font-size:15px;line-height:1.6;margin:0;">${escapeHtml(contenu)}</p>` : ''}
+      ${boutonEmail(`${base}${cheminSur}`, 'Voir sur ZANDOO')}
+      <p style="color:#9ca3af;font-size:12px;margin:20px 0 0;">
+        Vous ne souhaitez plus recevoir ces e-mails ?
+        <a href="${safeUrl(`${base}/mon-compte/notifications`)}" style="color:#FC7701;">Gérer mes notifications</a>
+      </p>`,
+  });
+}
 
 /** Lien de confirmation de l'adresse e-mail (valable 24 h). */
 export function envoyerEmailVerification({ email, nom, lien }) {

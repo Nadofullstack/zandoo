@@ -1,4 +1,9 @@
-import Produit, { FILTRE_PRODUIT_PUBLIC } from '../../models/Produit.js';
+import Produit from '../../models/Produit.js';
+import { filtreProduitsPublics } from '../../services/vendeursActifsService.js';
+
+/** Champs d'une carte produit (aCombinaisons : l'acheteur doit choisir une option) */
+const CHAMPS_CARTE =
+  'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis aCombinaisons';
 import Categorie from '../../models/Categorie.js';
 import mongoose from 'mongoose';
 import { getMeilleuresPromotions, getPromotionsPaginees, getPublicitesAccueil } from '../../services/vitrineService.js';
@@ -13,6 +18,9 @@ import { getMeilleuresPromotions, getPromotionsPaginees, getPublicitesAccueil } 
 ───────────────────────────────────────────────────────────────────────────── */
 export const getAccueil = async (_req, res) => {
   try {
+    /* Produits publics de boutiques approuvées uniquement */
+    const filtrePublic = await filtreProduitsPublics();
+
     const [categories, nouveautes, bestSellers, publicites, promotions] = await Promise.all([
       /* Catégories racines actives, triées par ordre */
       Categorie.find({ parent: null, active: true })
@@ -22,8 +30,8 @@ export const getAccueil = async (_req, res) => {
         .lean(),
 
       /* Nouveautés : produits en stock et faible stock, les plus récents */
-      Produit.find({ ...FILTRE_PRODUIT_PUBLIC })
-        .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis')
+      Produit.find(filtrePublic)
+        .select(CHAMPS_CARTE)
         .populate('categorie', 'nom slug')
         .populate('vendeur', 'nomEntreprise')
         .sort({ createdAt: -1 })
@@ -31,8 +39,8 @@ export const getAccueil = async (_req, res) => {
         .lean(),
 
       /* Best sellers : produits en stock et faible stock */
-      Produit.find({ ...FILTRE_PRODUIT_PUBLIC })
-        .select('nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut noteMoyenne nombreAvis')
+      Produit.find(filtrePublic)
+        .select(CHAMPS_CARTE)
         .populate('categorie', 'nom slug')
         .populate('vendeur', 'nomEntreprise')
         .sort({ createdAt: 1 })

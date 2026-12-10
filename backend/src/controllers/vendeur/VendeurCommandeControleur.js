@@ -4,6 +4,14 @@ import Vendeur from '../../models/Vendeur.js';
 import { envoyerChangementStatutAcheteur } from '../../services/emailService.js';
 import { annulerCommande as annulerCommandeService, ErreurCommande, STATUTS_ANNULABLES_VENDEUR } from '../../services/commandeService.js';
 
+/**
+ * Une commande à payer en ligne n'est transmise à la boutique qu'une fois payée :
+ * avant, elle reste invisible (le vendeur ne doit pas préparer un colis non réglé).
+ */
+export const VISIBLE_PAR_VENDEUR = {
+  $nor: [{ 'paiement.methode': 'en_ligne', 'paiement.statut': { $ne: 'paye' } }],
+};
+
 /* ─────────────────────────────────────────────────────────────────────────────
    Helper — récupère l'_id Vendeur de l'utilisateur connecté (approuvé)
 ───────────────────────────────────────────────────────────────────────────── */
@@ -31,7 +39,7 @@ export const getMesCommandes = async (req, res) => {
       limite = 20,
     } = req.query;
 
-    const filtre = { vendeur: vendeurId };
+    const filtre = { vendeur: vendeurId, ...VISIBLE_PAR_VENDEUR };
     if (statut) filtre.statut = statut;
     if (recherche.trim()) {
       filtre.numero = new RegExp(recherche.trim(), 'i');
@@ -78,7 +86,7 @@ export const getCommandeParId = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Boutique non approuvée.' });
     }
 
-    const commande = await Commande.findOne({ _id: req.params.id, vendeur: vendeurId })
+    const commande = await Commande.findOne({ _id: req.params.id, vendeur: vendeurId, ...VISIBLE_PAR_VENDEUR })
       .populate('acheteur', 'fullName email phone avatar')
       .populate('lignes.produit', 'nom reference photoCouverture slug')
       .populate('historiqueStatut.modifiePar', 'fullName email')
@@ -117,7 +125,7 @@ export const marquerCommande = async (req, res) => {
       });
     }
 
-    const commande = await Commande.findOne({ _id: req.params.id, vendeur: vendeurId });
+    const commande = await Commande.findOne({ _id: req.params.id, vendeur: vendeurId, ...VISIBLE_PAR_VENDEUR });
     if (!commande) {
       return res.status(404).json({ success: false, message: 'Commande introuvable.' });
     }
@@ -202,7 +210,7 @@ export const annulerCommande = async (req, res) => {
 
     /* Annulation + remise en stock atomiques (service partagé) */
     const commande = await annulerCommandeService({
-      filtre:           { _id: req.params.id, vendeur: vendeurId },
+      filtre:           { _id: req.params.id, vendeur: vendeurId, ...VISIBLE_PAR_VENDEUR },
       statutsAutorises: STATUTS_ANNULABLES_VENDEUR,
       auteurId:         req.user._id,
       raison,
@@ -255,7 +263,7 @@ export const getStatistiquesCommandes = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Boutique non approuvée.' });
     }
 
-    const base = { vendeur: vendeurId };
+    const base = { vendeur: vendeurId, ...VISIBLE_PAR_VENDEUR };
 
     const [enAttente, enPreparation, expediees, livrees, annulees, total, ca] = await Promise.all([
       Commande.countDocuments({ ...base, statut: 'en_attente' }),

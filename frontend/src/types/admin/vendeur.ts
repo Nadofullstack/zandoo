@@ -20,7 +20,9 @@ export interface Vendeur {
   logo?: string | null;
   typeEntreprise: 'individuel'|'organisation'|'autre';
   secteurActivite?: string;
-  adresse?: { rue?: string; ville?: string; pays?: string };
+  adresse?: { rue?: string; ville?: string; pays?: string; codePays?: string };
+  /** Taux de commission propre (V2) ; null = taux par défaut de la plateforme */
+  commission?: { taux: number | null };
   emailContact?: string;
   telephoneContact?: string;
   documents?: DocumentsVendeur;

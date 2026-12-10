@@ -1,5 +1,7 @@
+import mongoose from 'mongoose';
 import Produit from '../../models/Produit.js';
 import Vendeur from '../../models/Vendeur.js';
+import { declencherAlertesProduit, instantaneAlerte } from '../../services/alertesProduitService.js';
 
 const getVendeurId = async (userId) => {
   const v = await Vendeur.findOne({ utilisateur: userId, statut: 'approuve' }).select('_id');
@@ -44,12 +46,16 @@ export const gererPromotion = async (req, res) => {
       return res.status(403).json({ success: false, message: 'Boutique non approuvée.' });
     }
 
-    const { prixPromotionnel } = req.body;
+    const { prixPromotionnel } = req.body ?? {};
 
+    if (!mongoose.isObjectIdOrHexString(req.params.produitId)) {
+      return res.status(404).json({ success: false, message: 'Produit introuvable.' });
+    }
     const produit = await Produit.findOne({ _id: req.params.produitId, vendeur: vendeurId });
     if (!produit) {
       return res.status(404).json({ success: false, message: 'Produit introuvable.' });
     }
+    const avant = instantaneAlerte(produit);
 
     if (prixPromotionnel === null || prixPromotionnel === undefined || prixPromotionnel === '') {
       produit.prixPromotionnel = null;
@@ -65,6 +71,7 @@ export const gererPromotion = async (req, res) => {
     }
 
     await produit.save();
+    declencherAlertesProduit(avant, produit); // clients ayant ce produit en favori
 
     return res.status(200).json({
       success: true,
