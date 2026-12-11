@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertTriangle, Banknote, Check, CreditCard, Globe2, History, Loader2, Lock, Percent, RefreshCw, Store,
+  AlertTriangle, Banknote, Check, CreditCard, Crown, Globe2, History, Loader2, Lock, Percent, RefreshCw, Smartphone, Store,
 } from 'lucide-react';
 import DispositionAdmin from '../../../components/admin/layout/DispositionAdmin';
 import { getParametresAdmin, modifierParametresAdmin } from '../../../services/parametresService';
 import { formatMontant } from '../../../utils/montants';
 import type { ReponseParametresAdmin } from '../../../types/parametres';
+import EditeurFormules from '../../../components/admin/parametres/EditeurFormules';
 
 /**
  * Administration — paramètres de la plateforme (préparation V2).
@@ -22,6 +23,8 @@ export default function ParametresPlateformeAdmin() {
   /* Saisie de la commission (enregistrée sur demande, pas à chaque frappe) */
   const [taux, setTaux] = useState('');
   const [minimum, setMinimum] = useState('');
+  /* Quota quotidien d'usage hors connexion de l'application installée, en minutes */
+  const [quotaHorsLigne, setQuotaHorsLigne] = useState('');
 
   useEffect(() => {
     let annule = false;
@@ -33,6 +36,7 @@ export default function ParametresPlateformeAdmin() {
         setDonnees(d);
         setTaux(String(d.parametres.commission.tauxDefaut));
         setMinimum(String(d.parametres.commission.minimum));
+        setQuotaHorsLigne(String(d.parametres.horsLigne?.quotaMinutesParJour ?? 120));
       })
       .catch((e) => { if (!annule) setErreur(e instanceof Error ? e.message : 'Chargement impossible.'); })
       .finally(() => { if (!annule) setChargement(false); });
@@ -87,6 +91,16 @@ export default function ParametresPlateformeAdmin() {
     enregistrer(`pays-${code}`, { paysActifs }, actif ? `${nom} fermé.` : `${nom} ouvert.`);
   };
 
+  const quotaActuel = p.horsLigne?.quotaMinutesParJour ?? 120;
+  const quotaMax = p.horsLigne?.quotaMax ?? 1440;
+  const quotaSaisi = Number(quotaHorsLigne);
+  const quotaModifie = quotaHorsLigne !== '' && quotaSaisi !== quotaActuel;
+  const dureeLisible = (min: number) => {
+    if (!Number.isFinite(min) || min <= 0) return 'hors connexion désactivé';
+    const h = Math.floor(min / 60); const m = min % 60;
+    return [h && `${h} h`, m && `${m} min`].filter(Boolean).join(' ') + ' par jour';
+  };
+
   const commissionModifiee = taux !== String(p.commission.tauxDefaut) || minimum !== String(p.commission.minimum);
 
   return (
@@ -101,7 +115,7 @@ export default function ParametresPlateformeAdmin() {
       {erreur && <p role="alert" className="mb-4 flex items-start gap-2 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-3"><AlertTriangle size={16} className="mt-0.5 shrink-0" /> {erreur}</p>}
       {succes && <p role="status" className="mb-4 flex items-center gap-2 text-sm text-green-700 bg-green-50 border border-green-200 rounded-xl px-4 py-3"><Check size={16} /> {succes}</p>}
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid gap-5 xl:grid-cols-2">
         {/* ── Devise ── */}
         <Carte icone={<Banknote size={18} />} titre="Devise principale">
           <p className="text-2xl font-black text-primary">{devise?.symbole} <span className="text-base font-semibold text-[#74777d]">· {devise?.nom} ({p.devisePrincipale})</span></p>
@@ -121,7 +135,7 @@ export default function ParametresPlateformeAdmin() {
         </Carte>
 
         {/* ── Pays ── */}
-        <Carte icone={<Globe2 size={18} />} titre="Pays ouverts" className="lg:col-span-2">
+        <Carte icone={<Globe2 size={18} />} titre="Pays ouverts" className="xl:col-span-2">
           <p className="text-xs text-[#74777d] mb-3">
             Pays où l'on peut ouvrir une boutique et se faire livrer. Un pays qui compte des boutiques approuvées ne peut pas être fermé.
           </p>
@@ -158,7 +172,7 @@ export default function ParametresPlateformeAdmin() {
         </Carte>
 
         {/* ── Modules financiers ── */}
-        <Carte icone={<CreditCard size={18} />} titre="Modules financiers" className="lg:col-span-2">
+        <Carte icone={<CreditCard size={18} />} titre="Modules financiers" className="xl:col-span-2">
           <ul className="divide-y divide-gray-100">
             <LigneModule
               titre="Commission sur les ventes"
@@ -181,9 +195,14 @@ export default function ParametresPlateformeAdmin() {
             />
             <LigneModule
               titre="Abonnement vendeur"
-              description="Formules payantes pour les boutiques. La création de boutique reste gratuite en V1."
+              description={donnees.passerelles?.fedapay.configuree
+                ? 'Formules payantes (FedaPay) qui fixent le nombre de produits en ligne par boutique. Activer ne retire aucun produit déjà en ligne : la limite bloque les nouvelles publications.'
+                : "Formules payantes qui fixent le nombre de produits en ligne. Renseignez FEDAPAY_SECRET_KEY dans la configuration du serveur pour l'activer."}
               actif={p.modules.abonnementVendeur}
-              verrouille="V2"
+              verrouille={donnees.passerelles?.fedapay.configuree || p.modules.abonnementVendeur ? undefined : 'Clé FedaPay manquante'}
+              chargement={enregistrement === 'module-abonnement'}
+              onChange={() => enregistrer('module-abonnement', { modules: { abonnementVendeur: !p.modules.abonnementVendeur } },
+                p.modules.abonnementVendeur ? 'Abonnements désactivés : plus aucune limite de produits.' : 'Abonnements activés.')}
             />
           </ul>
 
@@ -218,8 +237,59 @@ export default function ParametresPlateformeAdmin() {
           </form>
         </Carte>
 
+        {/* ── Formules d'abonnement ── */}
+        <Carte icone={<Crown size={18} />} titre="Formules d'abonnement vendeur" className="xl:col-span-2">
+          <p className="text-xs text-[#74777d] mb-4">
+            Seul avantage d'une formule : le nombre de produits en ligne. À l'échéance, la boutique reçoit des rappels (7 jours et 1 jour avant),
+            garde sa formule pendant le délai de grâce, puis repasse à la formule gratuite : les produits en trop sont mis hors ligne, jamais supprimés.
+            {statistiques.abonnements && statistiques.abonnements.paiements > 0 && (
+              <> Encaissé à ce jour : <strong className="text-primary">{formatMontant(statistiques.abonnements.revenus, p.devisePrincipale)}</strong> ({statistiques.abonnements.paiements} paiement(s)).</>
+            )}
+          </p>
+          <EditeurFormules
+            key={p.updatedAt ?? 'initial'}
+            formules={p.abonnement.formules}
+            delaiGraceJours={p.abonnement.delaiGraceJours}
+            symbole={devise?.symbole ?? p.devisePrincipale}
+            abonnes={statistiques.abonnements?.parFormule ?? {}}
+            enregistrement={enregistrement === 'formules'}
+            onEnregistrer={(formules, delaiGraceJours) =>
+              enregistrer('formules', { abonnement: { formules, delaiGraceJours } }, 'Formules enregistrées.')}
+          />
+        </Carte>
+
+        {/* ── Application installable : hors connexion ── */}
+        <Carte icone={<Smartphone size={18} />} titre="Application — consultation hors connexion" className="xl:col-span-2">
+          <p className="text-xs text-[#74777d] mb-4">
+            Chaque utilisateur de l'application peut la consulter sans internet pendant ce temps chaque jour (catalogue, commandes, profil déjà chargés).
+            Le décompte est invisible pour l'utilisateur ; une fois le quota épuisé, l'application demande une connexion.
+            Le quota se recharge chaque jour, selon la date du serveur. 0 = consultation hors connexion désactivée.
+          </p>
+          <form
+            className="grid gap-3 sm:grid-cols-[minmax(0,16rem)_auto] items-end"
+            onSubmit={(e) => {
+              e.preventDefault();
+              enregistrer('hors-ligne', { horsLigne: { quotaMinutesParJour: quotaSaisi } }, 'Quota hors connexion enregistré.');
+            }}
+          >
+            <label>
+              <span className="block text-xs font-semibold text-[#74777d] mb-1">Quota quotidien (minutes)</span>
+              <input type="number" min={0} max={quotaMax} step={15} value={quotaHorsLigne}
+                onChange={(e) => setQuotaHorsLigne(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border border-gray-200 text-sm focus:outline-none focus:border-accent" />
+            </label>
+            <button type="submit" disabled={!quotaModifie || enregistrement === 'hors-ligne'}
+              className="h-[38px] px-4 rounded-xl bg-primary text-white text-sm font-semibold disabled:opacity-40 inline-flex items-center justify-center gap-1.5">
+              {enregistrement === 'hors-ligne' && <Loader2 size={14} className="animate-spin" />} Enregistrer
+            </button>
+            <p className="sm:col-span-2 text-[11px] text-[#74777d]">
+              Soit <strong className="text-primary">{dureeLisible(quotaHorsLigne === '' ? quotaActuel : quotaSaisi)}</strong>. Maximum {quotaMax} minutes (24 h).
+            </p>
+          </form>
+        </Carte>
+
         {/* ── Historique ── */}
-        <Carte icone={<History size={18} />} titre="Dernières modifications" className="lg:col-span-2">
+        <Carte icone={<History size={18} />} titre="Dernières modifications" className="xl:col-span-2">
           {p.historique.length === 0 ? (
             <p className="text-sm text-[#74777d]">Aucune modification pour le moment : valeurs V1 par défaut.</p>
           ) : (

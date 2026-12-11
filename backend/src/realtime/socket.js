@@ -40,8 +40,10 @@ export function initialiserTempsReel(serveurHttp) {
       if (!jeton) return next(new Error('non_authentifie'));
 
       const payload = verifierJetonSession(jeton);
-      const user = await User.findById(payload.id).select('_id isActive versionSession').lean();
-      if (!user || !user.isActive || !sessionAJour(payload, user)) return next(new Error('non_authentifie'));
+      const user = await User.findById(payload.id).select('_id isActive versionSession +mustChangePassword').lean();
+      if (!user || !user.isActive || user.mustChangePassword || !sessionAJour(payload, user)) {
+        return next(new Error('non_authentifie'));
+      }
 
       socket.data.userId = String(user._id);
       return next();
@@ -54,14 +56,34 @@ export function initialiserTempsReel(serveurHttp) {
     const { userId } = socket.data;
     socket.join(salleUtilisateur(userId));
 
-    /* « En train d'écrire » : relayé à l'autre participant uniquement */
-    socket.on('conversation:ecrit', async ({ conversationId, ecrit } = {}) => {
+    /* « En train d'écrire » : relayé à l'autre participant uniquement.
+       - le destinataire est mémorisé 1 min par conversation (pas une lecture en base à chaque frappe) ;
+       - au plus 20 événements par tranche de 10 s et par connexion (au-delà : ignorés). */
+    const destinataires = new Map(); // conversationId → { autre, expire }
+    let fenetre = { debut: Date.now(), nombre: 0 };
+
+    socket.on('conversation:ecrit', async (donnees) => {
       try {
-        const conversation = await Conversation.findById(conversationId).select('acheteur vendeurUtilisateur');
-        const role = conversation?.roleDe(userId);
-        if (!role) return;
-        const autre = role === 'acheteur' ? conversation.vendeurUtilisateur : conversation.acheteur;
-        io.to(salleUtilisateur(autre)).emit('conversation:ecrit', { conversationId, ecrit: !!ecrit });
+        const { conversationId, ecrit } = donnees ?? {};
+        if (typeof conversationId !== 'string' || !/^[a-f0-9]{24}$/i.test(conversationId)) return;
+
+        const maintenant = Date.now();
+        if (maintenant - fenetre.debut > 10_000) fenetre = { debut: maintenant, nombre: 0 };
+        if (++fenetre.nombre > 20) return;
+
+        let cache = destinataires.get(conversationId);
+        if (!cache || cache.expire < maintenant) {
+          const conversation = await Conversation.findById(conversationId).select('acheteur vendeurUtilisateur');
+          const role = conversation?.roleDe(userId);
+          cache = {
+            autre: role ? (role === 'acheteur' ? conversation.vendeurUtilisateur : conversation.acheteur) : null,
+            expire: maintenant + 60_000,
+          };
+          if (destinataires.size >= 50) destinataires.clear();
+          destinataires.set(conversationId, cache);
+        }
+        if (!cache.autre) return;
+        io.to(salleUtilisateur(cache.autre)).emit('conversation:ecrit', { conversationId, ecrit: !!ecrit });
       } catch {
         /* identifiant invalide : ignoré */
       }

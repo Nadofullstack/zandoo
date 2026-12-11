@@ -17,7 +17,7 @@ export const protect = async (req, res, next) => {
     }
 
     const decoded = verifierJetonSession(token);
-    const user = await User.findById(decoded.id).select('-password');
+    const user = await User.findById(decoded.id).select('-password +mustChangePassword');
 
     /* Session révoquée (mot de passe changé, « se déconnecter de partout ») */
     if (!user || !sessionAJour(decoded, user)) {
@@ -31,6 +31,16 @@ export const protect = async (req, res, next) => {
       return res.status(403).json({
         success: false,
         message: 'Compte suspendu. Contactez le support.',
+      });
+    }
+
+    /* Compte invité (livreur) encore sous mot de passe temporaire : aucune session
+       ne doit être utilisable tant que l'activation n'est pas faite */
+    if (user.mustChangePassword) {
+      return res.status(403).json({
+        success: false,
+        code:    'ACTIVATION_REQUISE',
+        message: "Votre compte n'est pas encore activé. Utilisez le lien d'activation reçu par e-mail.",
       });
     }
 

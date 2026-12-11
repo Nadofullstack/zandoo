@@ -42,8 +42,8 @@ const OPTIONS_TYPE: { v: TypePublicite | ''; l: string }[] = [
 ];
 const OPTIONS_EMP: { v: EmplacementPublicite | ''; l: string }[] = [
   { v: '', l: 'Tous emplacements' },
-  { v: 'accueil_haut', l: 'Carrousel principal' },
-  { v: 'accueil_milieu', l: 'Bannières partenaires' },
+  { v: 'accueil_haut', l: 'Carrousel (grand visuel)' },
+  { v: 'accueil_milieu', l: 'Encart à droite' },
 ];
 
 /** Visuel diffusé : image de la campagne, sinon celui du produit ou de la boutique */
@@ -158,7 +158,7 @@ export default function ListePublicitesAdmin() {
       </header>
 
       {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <CarteStatistique titre="Total"       valeur={statistiques?.total      ?? 0} icone={Megaphone}  couleur="primary" />
         <CarteStatistique titre="Actives"     valeur={statistiques?.actives    ?? 0} icone={PlayCircle} couleur="success" />
         <CarteStatistique titre="Impressions" valeur={statistiques?.impressions ?? 0} icone={Eye}        couleur="accent"  />

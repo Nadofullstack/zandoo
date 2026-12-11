@@ -2,6 +2,9 @@ import Vendeur from '../../models/Vendeur.js';
 import User from '../../models/User.js';
 import { invaliderCacheVendeurs } from '../../services/vendeursActifsService.js';
 import { notifierStatutBoutique } from '../../services/notificationService.js';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
+import { deconnecterSocketsUtilisateur } from '../../realtime/socket.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helpers
@@ -45,10 +48,8 @@ export const getVendeurs = async (req, res) => {
   try {
     const {
       statut,          // en_attente | approuve | suspendu
-      recherche = '',
-      page  = 1,
-      limite = 15,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
 
     const filtre = {};
 
@@ -56,13 +57,9 @@ export const getVendeurs = async (req, res) => {
       filtre.statut = statut;
     }
 
-    if (recherche.trim()) {
-      /* Texte saisi échappé : pas de syntaxe regex (erreur 500 ou requête coûteuse) */
-      const regex = new RegExp(recherche.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filtre.$or = [{ nomEntreprise: regex }, { emailContact: regex }];
-    }
-
-    const saut = (Number(page) - 1) * Number(limite);
+    /* Texte saisi échappé : pas de syntaxe regex (erreur 500 ou requête coûteuse) */
+    const regex = motifRecherche(req.query.recherche);
+    if (regex) filtre.$or = [{ nomEntreprise: regex }, { emailContact: regex }];
 
     const [vendeurs, total] = await Promise.all([
       Vendeur.find(filtre, PROJECTION_LISTE)
@@ -163,6 +160,10 @@ export const modifierStatutVendeur = async (req, res) => {
 
     /* Le catalogue public reflète immédiatement l'approbation / la suspension */
     invaliderCacheVendeurs();
+
+    /* Compte suspendu : coupe aussi la messagerie en direct (les requêtes HTTP sont
+       déjà refusées). Léger délai pour que la notification de suspension arrive. */
+    if (statut === 'suspendu') setTimeout(() => deconnecterSocketsUtilisateur(vendeur.utilisateur), 1500);
 
     /* Prévient le vendeur (cloche + temps réel), uniquement si le statut change */
     if (ancienStatut !== statut) {

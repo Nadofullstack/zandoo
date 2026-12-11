@@ -62,7 +62,7 @@ export default function ModalConfirmation({
       aria-modal="true"
       aria-labelledby="modal-titre"
     >
-      <div className="bg-surface w-full max-w-md rounded-2xl shadow-2xl p-6 relative">
+      <div className="bg-surface w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain rounded-2xl shadow-2xl p-6 relative">
 
         {/* Bouton fermeture */}
         <button

@@ -7,6 +7,7 @@ import SectionDocuments from '../../../components/admin/vendeurs/SectionDocument
 import HistoriqueStatut from '../../../components/admin/vendeurs/HistoriqueStatut';
 import NotesAdmin from '../../../components/admin/vendeurs/NotesAdmin';
 import CommissionVendeur from '../../../components/admin/vendeurs/CommissionVendeur';
+import AbonnementVendeurAdmin from '../../../components/admin/vendeurs/AbonnementVendeurAdmin';
 import ModalConfirmation from '../../../components/admin/modal/ModalConfirmation';
 import Alert from '../../../components/ui/Alert';
 import { useProfilVendeur } from '../../../hooks/admin/useProfilVendeur';
@@ -127,10 +128,10 @@ export default function ProfilVendeurAdmin() {
       </div>
 
       {/* Grille principale */}
-      <div className="grid lg:grid-cols-3 gap-5">
+      <div className="grid xl:grid-cols-3 gap-5">
 
         {/* Colonne principale */}
-        <div className="lg:col-span-2 space-y-5">
+        <div className="xl:col-span-2 space-y-5 min-w-0">
 
           {/* Informations entreprise */}
           <div className="bg-surface border border-gray-200 rounded-xl p-5">
@@ -168,14 +169,15 @@ export default function ProfilVendeurAdmin() {
 
         </div>
 
-        {/* Colonne latérale */}
-        <div className="space-y-5">
+        {/* Colonne latérale — 2 colonnes sur tablette, à droite sur grand écran */}
+        <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-1 content-start">
           <NotesAdmin
             notesInitiales={vendeur.notesAdmin ?? ''}
             chargement={chargementAction}
             onSauvegarder={sauvegarderNotes}
           />
           <CommissionVendeur vendeurId={vendeur._id} tauxInitial={vendeur.commission?.taux ?? null} />
+          <AbonnementVendeurAdmin vendeurId={vendeur._id} abonnementInitial={vendeur.abonnement ?? null} />
           <HistoriqueStatut historique={vendeur.historiqueStatut} />
         </div>
 

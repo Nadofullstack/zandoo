@@ -26,6 +26,14 @@ export class ErreurPaiement extends Error {
   }
 }
 
+/** Délai laissé à l'acheteur pour payer, à compter du passage en caisse.
+    Au-delà, la commande est annulée et le stock libéré (expirationCommandesService). */
+export const DELAI_PAIEMENT_MS = 24 * 3600 * 1000;
+
+/** Plus aucun lien de paiement n'est délivré quand il reste moins que cette marge
+    (évite un paiement qui aboutirait juste après l'annulation automatique). */
+export const MARGE_FIN_PAIEMENT_MS = 60 * 60 * 1000;
+
 const STATUTS_PAYES   = ['approved', 'transferred'];
 const STATUTS_ECHECS  = ['declined', 'canceled', 'expired'];
 
@@ -43,6 +51,12 @@ async function commandesAPayer(groupeCommandeId, acheteurId) {
   const actives = commandes.filter((c) => c.statut !== 'annulee');
   if (!actives.length) throw new ErreurPaiement('Cette commande a été annulée.', 409);
   if (actives.every((c) => c.paiement?.statut === 'paye')) throw new ErreurPaiement('Cette commande est déjà payée.', 409);
+
+  /* Délai de paiement (presque) écoulé : la commande va être annulée et son stock libéré */
+  const premiere = Math.min(...actives.map((c) => new Date(c.createdAt).getTime()));
+  if (Date.now() > premiere + DELAI_PAIEMENT_MS - MARGE_FIN_PAIEMENT_MS) {
+    throw new ErreurPaiement('Le délai de paiement de cette commande est dépassé. Elle va être annulée : repassez commande si vous souhaitez toujours ces articles.', 409);
+  }
   return actives;
 }
 

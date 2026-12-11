@@ -3,7 +3,11 @@ import Livreur  from '../../models/Livreur.js';
 import Vendeur  from '../../models/Vendeur.js';
 import User     from '../../models/User.js';
 import { envoyerInvitationLivreurVendeur } from '../../services/emailService.js';
-import env from '../../config/env.js';
+import { genererJetonUnique, lienFront } from '../../services/jetonService.js';
+import { deconnecterSocketsUtilisateur } from '../../realtime/socket.js';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
+import { emailDejaUtilise } from '../../utils/email.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helpers
@@ -76,18 +80,14 @@ export const getMesLivreurs = async (req, res) => {
 
     const {
       statut,
-      recherche = '',
-      page   = 1,
-      limite = 15,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
 
     const filtre = { creerPar: vendeur._id };
 
     if (statut && ['en_attente', 'actif', 'suspendu'].includes(statut)) {
       filtre.statut = statut;
     }
-
-    const saut = (Number(page) - 1) * Number(limite);
 
     let [livreurs, total] = await Promise.all([
       Livreur.find(filtre)
@@ -100,8 +100,9 @@ export const getMesLivreurs = async (req, res) => {
     ]);
 
     /* Filtrage textuel post-populate */
-    if (recherche.trim()) {
-      const regex = new RegExp(recherche.trim(), 'i');
+    /* Motif échappé : exécuté dans Node, une regex arbitraire bloquerait tout le serveur */
+    const regex = motifRecherche(req.query.recherche);
+    if (regex) {
       livreurs = livreurs.filter(
         (l) =>
           regex.test(l.utilisateur?.fullName ?? '') ||
@@ -144,9 +145,13 @@ export const creerLivreur = async (req, res) => {
       });
     }
 
-    const { nom, prenom, email } = req.body;
+    const { nom, prenom, email } = req.body ?? {};
 
-    if (!nom?.trim() || !prenom?.trim() || !email?.trim()) {
+    /* Chaînes uniquement : un tableau ou un objet ferait planter .trim() (500) */
+    if (
+      typeof nom !== 'string' || typeof prenom !== 'string' || typeof email !== 'string'
+      || !nom.trim() || !prenom.trim() || !email.trim()
+    ) {
       return res.status(422).json({
         success: false,
         message: 'Nom, prénom et email sont obligatoires.',
@@ -154,11 +159,13 @@ export const creerLivreur = async (req, res) => {
     }
 
     const emailNorm  = email.toLowerCase().trim();
-    const nomComplet = `${prenom.trim()} ${nom.trim()}`;
+    if (emailNorm.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailNorm)) {
+      return res.status(422).json({ success: false, message: 'Adresse e-mail invalide.' });
+    }
+    const nomComplet = `${prenom.trim().slice(0, 50)} ${nom.trim().slice(0, 50)}`;
 
     /* Unicité email */
-    const existant = await User.findOne({ email: emailNorm });
-    if (existant) {
+    if (await emailDejaUtilise(emailNorm)) {
       return res.status(409).json({
         success: false,
         message: 'Un compte avec cette adresse e-mail existe déjà.',
@@ -167,7 +174,8 @@ export const creerLivreur = async (req, res) => {
 
     /* Génération des credentials temporaires */
     const motDePasseTemp  = genererMotDePasseTemp();
-    const tokenActivation = crypto.randomBytes(32).toString('hex');
+    /* Seule l'empreinte du jeton est stockée ; le jeton en clair part uniquement par e-mail */
+    const { jeton: tokenActivation, empreinte } = genererJetonUnique();
     const expirationToken = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
     /* Création de l'utilisateur */
@@ -180,7 +188,7 @@ export const creerLivreur = async (req, res) => {
       isVerified:           false,
       isActive:             true,
       mustChangePassword:   true,
-      activationToken:      tokenActivation,
+      activationToken:      empreinte,
       activationTokenExp:   expirationToken,
     });
 
@@ -190,8 +198,8 @@ export const creerLivreur = async (req, res) => {
       creerPar:    vendeur._id,
     });
 
-    /* Lien d'activation */
-    const lienActivation = `${env.server.clientUrl}/livreur/activation/${tokenActivation}`;
+    /* Lien d'activation (envoyé au livreur seulement, jamais renvoyé au vendeur) */
+    const lienActivation = lienFront(`/livreur/activation/${tokenActivation}`);
 
     /* Email d'invitation avec le nom de la boutique */
     try {
@@ -273,7 +281,8 @@ export const modifierStatutLivreur = async (req, res) => {
       });
     }
 
-    const { statut, raison = '' } = req.body;
+    const { statut } = req.body ?? {};
+    const raison = typeof req.body?.raison === 'string' ? req.body.raison : '';
 
     if (!['en_attente', 'actif', 'suspendu'].includes(statut)) {
       return res.status(422).json({
@@ -307,6 +316,9 @@ export const modifierStatutLivreur = async (req, res) => {
     await User.findByIdAndUpdate(livreur.utilisateur, {
       isActive: statut !== 'suspendu',
     });
+    /* Suspension : les connexions temps réel déjà ouvertes sont coupées immédiatement
+       (les requêtes HTTP sont déjà refusées par protect via isActive). */
+    if (statut === 'suspendu') deconnecterSocketsUtilisateur(livreur.utilisateur);
 
     const miseAJour = await Livreur.findById(livreur._id)
       .populate('utilisateur', 'fullName email phone isActive')
@@ -356,19 +368,32 @@ export const renvoyerInvitation = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
     }
 
-    /* Nouveaux credentials */
+    /* Un livreur qui a déjà activé son compte possède son propre mot de passe :
+       le vendeur ne doit pas pouvoir l'écraser (blocage du compte, reprise en main).
+       En cas d'oubli, le livreur utilise « Mot de passe oublié ». */
+    if (!utilisateur.mustChangePassword) {
+      return res.status(409).json({
+        success: false,
+        message: 'Ce livreur a déjà activé son compte. En cas d\'oubli, il peut utiliser « Mot de passe oublié ».',
+      });
+    }
+
+    /* Nouveaux credentials (seule l'empreinte du jeton est stockée) */
     const motDePasseTemp  = genererMotDePasseTemp();
-    const tokenActivation = crypto.randomBytes(32).toString('hex');
+    const { jeton: tokenActivation, empreinte } = genererJetonUnique();
     const expirationToken = new Date(Date.now() + 48 * 60 * 60 * 1000);
 
     utilisateur.password           = motDePasseTemp;
     utilisateur.mustChangePassword = true;
-    utilisateur.activationToken    = tokenActivation;
+    utilisateur.activationToken    = empreinte;
     utilisateur.activationTokenExp = expirationToken;
     utilisateur.isVerified         = false;
+    /* Nouveau mot de passe temporaire : les sessions ouvertes avec l'ancien sont révoquées */
+    utilisateur.versionSession     = (utilisateur.versionSession ?? 0) + 1;
     await utilisateur.save();
+    deconnecterSocketsUtilisateur(utilisateur._id);
 
-    const lienActivation = `${env.server.clientUrl}/livreur/activation/${tokenActivation}`;
+    const lienActivation = lienFront(`/livreur/activation/${tokenActivation}`);
 
     try {
       await envoyerInvitationLivreurVendeur({
@@ -385,7 +410,9 @@ export const renvoyerInvitation = async (req, res) => {
     return res.status(200).json({
       success: true,
       message: `Email d'invitation renvoyé à ${utilisateur.email}.`,
-      data: { lienActivation },
+      /* Le lien d'activation n'est plus renvoyé au vendeur : il donne accès au compte
+         du livreur et ne doit circuler que dans la boîte mail de celui-ci. */
+      data: {},
     });
   } catch (erreur) {
     console.error('Erreur renvoyerInvitation (vendeur):', erreur);

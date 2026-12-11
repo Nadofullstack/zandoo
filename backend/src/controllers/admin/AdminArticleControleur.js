@@ -1,9 +1,45 @@
 import Article from '../../models/Article.js';
 import { validationResult } from 'express-validator';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
 
 function getErreurs(req) {
   const e = validationResult(req);
   return e.isEmpty() ? null : e.array();
+}
+
+/** 422 avec un message lisible (le premier problème) en plus du détail par champ */
+const repondreErreurs = (res, errs) =>
+  res.status(422).json({ success: false, message: errs[0]?.msg ?? 'Données invalides.', errors: errs });
+
+/** Champs qu'un admin peut renseigner (jamais `vues`, `slug`, `auteur`…) */
+const CHAMPS_ARTICLE = ['titre', 'resume', 'contenu', 'imageCouverture', 'categorieEditoriale',
+  'tags', 'statut', 'publieAt', 'metaTitre', 'metaDescription'];
+
+function lireChamps(corps) {
+  const donnees = {};
+  for (const c of CHAMPS_ARTICLE) if (corps[c] !== undefined) donnees[c] = corps[c];
+  if (Array.isArray(donnees.tags)) {
+    donnees.tags = [...new Set(donnees.tags.map((t) => t.trim().toLowerCase()).filter(Boolean))];
+  }
+  if (donnees.imageCouverture === '') donnees.imageCouverture = null;
+  if (donnees.publieAt === '') donnees.publieAt = null;
+  return donnees;
+}
+
+/** Adresse unique dérivée du titre : « mon-article », puis « mon-article-2 »… */
+async function slugUnique(titre) {
+  const base = String(titre)
+    .toLowerCase()
+    .normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9\s-]/g, '')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, 80) || 'article';
+  let slug = base;
+  for (let n = 2; await Article.exists({ slug }); n += 1) slug = `${base}-${n}`;
+  return slug;
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -35,25 +71,23 @@ export const getStatistiquesArticles = async (_req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const getArticles = async (req, res) => {
   const errs = getErreurs(req);
-  if (errs) return res.status(422).json({ success: false, errors: errs });
+  if (errs) return repondreErreurs(res, errs);
 
   try {
-    const { statut, categorieEditoriale, recherche = '', page = 1, limite = 15 } = req.query;
+    const { statut, categorieEditoriale } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
     const filtre = {};
     if (statut)              filtre.statut              = statut;
     if (categorieEditoriale) filtre.categorieEditoriale = categorieEditoriale;
-    if (recherche.trim()) {
-      const rx = new RegExp(recherche.trim(), 'i');
-      filtre.$or = [{ titre: rx }, { tags: rx }];
-    }
+    const rx = motifRecherche(req.query.recherche);
+    if (rx) filtre.$or = [{ titre: rx }, { tags: rx }];
 
-    const saut = (Number(page) - 1) * Number(limite);
     const [articles, total] = await Promise.all([
       Article.find(filtre, { contenu: 0 })
         .populate('auteur', 'fullName email')
         .sort({ createdAt: -1 })
         .skip(saut)
-        .limit(Number(limite))
+        .limit(limite)
         .lean(),
       Article.countDocuments(filtre),
     ]);
@@ -62,7 +96,7 @@ export const getArticles = async (req, res) => {
       success: true,
       data: {
         articles,
-        pagination: { total, page: Number(page), limite: Number(limite), totalPages: Math.ceil(total / Number(limite)) },
+        pagination: { total, page, limite, totalPages: Math.ceil(total / limite) },
       },
     });
   } catch (err) {
@@ -76,7 +110,7 @@ export const getArticles = async (req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const getArticleParId = async (req, res) => {
   const errs = getErreurs(req);
-  if (errs) return res.status(422).json({ success: false, errors: errs });
+  if (errs) return repondreErreurs(res, errs);
 
   try {
     const article = await Article.findById(req.params.id)
@@ -96,14 +130,18 @@ export const getArticleParId = async (req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const creerArticle = async (req, res) => {
   const errs = getErreurs(req);
-  if (errs) return res.status(422).json({ success: false, errors: errs });
+  if (errs) return repondreErreurs(res, errs);
 
   try {
-    const article = await Article.create({ ...req.body, auteur: req.user._id });
+    const donnees = lireChamps(req.body ?? {});
+    /* Publié directement : la date de publication est celle du jour si aucune n'est donnée */
+    if (donnees.statut === 'publie' && !donnees.publieAt) donnees.publieAt = new Date();
+
+    const article = await Article.create({ ...donnees, slug: await slugUnique(donnees.titre), auteur: req.user._id });
     return res.status(201).json({ success: true, message: 'Article créé.', data: { article } });
   } catch (err) {
     if (err.code === 11000) {
-      return res.status(409).json({ success: false, message: 'Ce slug est déjà utilisé.' });
+      return res.status(409).json({ success: false, message: 'Un article porte déjà ce titre. Réessayez.' });
     }
     console.error('Erreur creerArticle:', err);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
@@ -115,17 +153,16 @@ export const creerArticle = async (req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const modifierArticle = async (req, res) => {
   const errs = getErreurs(req);
-  if (errs) return res.status(422).json({ success: false, errors: errs });
+  if (errs) return repondreErreurs(res, errs);
 
   try {
-    const champs = ['titre','resume','contenu','imageCouverture','categorieEditoriale',
-                    'tags','statut','publieAt','metaTitre','metaDescription'];
-    const miseAJour = {};
-    champs.forEach((c) => { if (req.body[c] !== undefined) miseAJour[c] = req.body[c]; });
+    const miseAJour = lireChamps(req.body ?? {});
 
-    /* Si on publie pour la première fois, on pose la date */
+    /* Première publication sans date choisie : on pose la date du jour
+       (une date déjà enregistrée est conservée) */
     if (miseAJour.statut === 'publie' && !miseAJour.publieAt) {
-      miseAJour.publieAt = new Date();
+      const actuel = await Article.findById(req.params.id).select('publieAt').lean();
+      miseAJour.publieAt = actuel?.publieAt ?? new Date();
     }
 
     const article = await Article.findByIdAndUpdate(req.params.id, miseAJour, { returnDocument: 'after', runValidators: true })
@@ -145,7 +182,7 @@ export const modifierArticle = async (req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const supprimerArticle = async (req, res) => {
   const errs = getErreurs(req);
-  if (errs) return res.status(422).json({ success: false, errors: errs });
+  if (errs) return repondreErreurs(res, errs);
 
   try {
     const article = await Article.findByIdAndDelete(req.params.id);

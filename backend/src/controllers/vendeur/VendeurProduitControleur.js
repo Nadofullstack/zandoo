@@ -10,6 +10,10 @@ import {
   declencherAlertesProduit,
   instantaneAlerte,
 } from '../../services/alertesProduitService.js';
+import { verifierPeutPublier, estErreurAbonnement } from '../../services/abonnementVendeurService.js';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
+import { estUrlMediaAutorisee } from '../../utils/urlsMedias.js';
 
 /* ── Nettoyage des données de variantes envoyées par le client ──────────────
    Seuls les champs attendus sont conservés et typés : aucun champ arbitraire
@@ -23,6 +27,18 @@ const nombreOuNull = (v) => {
 };
 
 class ErreurDonnees extends Error {}
+
+/**
+ * La catégorie doit exister et être active : une catégorie désactivée par l'admin
+ * (modération) n'accepte plus de nouveaux produits.
+ */
+const categorieUtilisable = async (id) =>
+  typeof id === 'string' && mongoose.isValidObjectId(id) && Boolean(await Categorie.exists({ _id: id, active: true }));
+
+const REPONSE_CATEGORIE_INVALIDE = {
+  success: false,
+  message: 'Catégorie invalide ou désactivée. Choisissez une catégorie dans la liste.',
+};
 
 /** Options : [{ nom, valeurs[] }] — noms et valeurs uniques, non vides */
 const normaliserVariantes = (brut) => {
@@ -50,7 +66,7 @@ const normaliserCombinaisons = (brut) => {
     prix:             nombreOuNull(c?.prix),
     prixPromotionnel: nombreOuNull(c?.prixPromotionnel),
     stock:            Number(c?.stock ?? 0),
-    photo:            typeof c?.photo === 'string' && /^https:\/\//.test(c.photo) ? c.photo.slice(0, 500) : null,
+    photo:            typeof c?.photo === 'string' && c.photo && estUrlMediaAutorisee(c.photo) ? c.photo : null,
     actif:            c?.actif !== false,
   }));
 };
@@ -115,17 +131,13 @@ export const getMesProduits = async (req, res) => {
       return res.status(403).json({ success: false, message: vendeurId.erreur });
     }
 
-    const { page = 1, limite = 20, statut } = req.query;
-    const recherche = typeof req.query.recherche === 'string' ? req.query.recherche.trim().slice(0, 80) : '';
+    const { statut } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 20 });
     const filtre = { vendeur: vendeurId };
     if (['en_stock', 'faible', 'en_rupture'].includes(statut)) filtre.statut = statut;
-    if (recherche) {
-      /* Texte échappé : pas d'expression régulière arbitraire (ReDoS) */
-      const regex = new RegExp(recherche.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filtre.$or = [{ nom: regex }, { reference: regex }, { 'combinaisons.reference': regex }];
-    }
-
-    const saut = (Number(page) - 1) * Number(limite);
+    /* Texte échappé : pas d'expression régulière arbitraire (ReDoS) */
+    const regex = motifRecherche(req.query.recherche, 80);
+    if (regex) filtre.$or = [{ nom: regex }, { reference: regex }, { 'combinaisons.reference': regex }];
     const [produits, total] = await Promise.all([
       Produit.find(filtre)
         .populate('categorie', 'nom slug')
@@ -198,6 +210,20 @@ export const creerProduit = async (req, res) => {
       photoCouverture, variantesPhotos, video,
       variantes, attributs, statut,
     } = req.body;
+
+    if (!(await categorieUtilisable(categorie))) {
+      return res.status(422).json(REPONSE_CATEGORIE_INVALIDE);
+    }
+
+    /* Quota de la formule d'abonnement (sans effet si le module est désactivé) */
+    try {
+      await verifierPeutPublier(vendeurId);
+    } catch (erreur) {
+      if (estErreurAbonnement(erreur)) {
+        return res.status(erreur.statusCode ?? 403).json({ success: false, message: erreur.message, code: erreur.code });
+      }
+      throw erreur;
+    }
 
     const slug      = await genererSlugUnique(nom);
     const reference = await genererReference();
@@ -307,6 +333,14 @@ export const modifierProduit = async (req, res) => {
     }
     const avant = instantaneAlerte(produit);
 
+    /* Changement de catégorie : la nouvelle doit être active. Garder la catégorie
+       actuelle reste permis même si elle a été désactivée depuis. */
+    if (req.body.categorie !== undefined
+        && String(req.body.categorie) !== String(produit.categorie)
+        && !(await categorieUtilisable(req.body.categorie))) {
+      return res.status(422).json(REPONSE_CATEGORIE_INVALIDE);
+    }
+
     const champs = [
       'nom', 'description', 'categorie', 'prix', 'prixPromotionnel',
       'quantiteDisponible', 'photoCouverture', 'variantesPhotos',
@@ -402,7 +436,7 @@ export const modifierStatutProduit = async (req, res) => {
     }
 
     const filtreProduit = { _id: req.params.id, vendeur: vendeurId };
-    const precedent = await Produit.findOne(filtreProduit).select('prix prixPromotionnel combinaisons statut quantiteDisponible moderation').lean();
+    const precedent = await Produit.findOne(filtreProduit).select('prix prixPromotionnel combinaisons statut quantiteDisponible moderation masque').lean();
     if (!precedent) {
       return res.status(404).json({ success: false, message: 'Produit introuvable.' });
     }

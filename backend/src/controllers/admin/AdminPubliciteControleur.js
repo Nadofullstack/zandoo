@@ -2,6 +2,7 @@ import Publicite from '../../models/Publicite.js';
 import Produit from '../../models/Produit.js';
 import Vendeur from '../../models/Vendeur.js';
 import { validationResult } from 'express-validator';
+import { lirePagination } from '../../utils/pagination.js';
 
 function getErreurs(req) {
   const e = validationResult(req);
@@ -60,13 +61,13 @@ export const getPublicites = async (req, res) => {
 
   try {
     await expirerCampagnesTerminees();
-    const { statut, type, emplacement, page = 1, limite = 15 } = req.query;
+    const { statut, type, emplacement } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
     const filtre = {};
     if (statut)      filtre.statut      = statut;
     if (type)        filtre.type        = type;
     if (emplacement) filtre.emplacement = emplacement;
 
-    const saut = (Number(page) - 1) * Number(limite);
     const [publicites, total] = await Promise.all([
       Publicite.find(filtre)
         .populate('creePar', 'fullName email')
@@ -145,7 +146,7 @@ async function preparerCampagne(champs, existante = {}) {
 
   if (final.type === 'mise_en_avant_produit') {
     if (!final.produit) return { message: 'Choisissez le produit à mettre en avant.' };
-    const produit = await Produit.findById(final.produit).select('statut moderation').lean();
+    const produit = await Produit.findById(final.produit).select('statut moderation masque').lean();
     if (!produit) return { message: 'Le produit choisi est introuvable.' };
     if (produit.moderation?.statut === 'suspendu') return { message: 'Ce produit est suspendu : il ne peut pas être mis en avant.' };
     champs.vendeur = null;

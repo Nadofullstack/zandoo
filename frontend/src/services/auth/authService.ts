@@ -21,6 +21,8 @@ export function lireSession(): AuthUser | null {
 
 export function supprimerSession(): void {
   localStorage.removeItem(CLE_UTILISATEUR);
+  // Données de compte gardées pour le hors connexion : jamais visibles par le compte suivant
+  if ('caches' in window) caches.delete('zandoo-api').catch(() => {});
 }
 
 export function lireRoleSession(): string | null {

@@ -36,7 +36,7 @@ const validateursCommuns = [
       return true;
     }),
   body('imageUrl').optional(facultatif)
-    .isURL({ protocols: ['https', 'http'], require_protocol: true }).withMessage("L'adresse de l'image est invalide."),
+    .isURL({ protocols: ['https'], require_protocol: true }).withMessage("L'adresse de l'image est invalide (https requis)."),
   body('produit').optional(facultatif).isMongoId().withMessage('Produit invalide.'),
   body('vendeur').optional(facultatif).isMongoId().withMessage('Boutique invalide.'),
   body('lienCible').optional(facultatif).isString().trim()

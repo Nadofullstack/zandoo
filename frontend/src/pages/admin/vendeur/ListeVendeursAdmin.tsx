@@ -37,7 +37,7 @@ export default function ListeVendeursAdmin() {
       </header>
 
       {/* Statistiques */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <CarteStatistique titre="Total"       valeur={statistiques?.total      ?? 0} icone={Store}        couleur="primary"  />
         <CarteStatistique titre="En attente"  valeur={statistiques?.enAttente  ?? 0} icone={Clock}        couleur="warning"  />
         <CarteStatistique titre="Approuvés"   valeur={statistiques?.approuves  ?? 0} icone={CheckCircle2} couleur="success"  />

@@ -1,6 +1,7 @@
 import Commande from '../../models/Commande.js';
 import { notifierStatutCommande } from '../../services/notificationService.js';
 import Livreur  from '../../models/Livreur.js';
+import { lirePagination } from '../../utils/pagination.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helper — récupère le document Livreur lié à l'utilisateur connecté
@@ -71,8 +72,7 @@ export const getMesLivraisons = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Profil livreur introuvable.' });
     }
 
-    const { page = 1, limite = 20 } = req.query;
-    const saut = (Number(page) - 1) * Number(limite);
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 20, max: 50 });
 
     const [commandes, total] = await Promise.all([
       Commande.find({ livreur: livreurId, statut: 'expediee' })
@@ -113,8 +113,8 @@ export const getHistoriqueLivraisons = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Profil livreur introuvable.' });
     }
 
-    const { page = 1, limite = 20, statut } = req.query;
-    const saut = (Number(page) - 1) * Number(limite);
+    const { statut } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 20, max: 50 });
 
     const filtre = {
       livreur: livreurId,

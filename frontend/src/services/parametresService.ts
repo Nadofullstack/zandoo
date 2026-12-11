@@ -5,6 +5,7 @@ import type {
   ParametresPublics,
   ReponseParametresAdmin,
 } from '../types/parametres';
+import type { FormuleAbonnement } from '../types/abonnement';
 
 /* ── Public ───────────────────────────────────────────────────────────────── */
 
@@ -31,12 +32,23 @@ export interface ModificationParametres {
   paysActifs?: string[];
   modules?: Partial<ModulesFinanciers>;
   commission?: { tauxDefaut?: number; minimum?: number };
+  abonnement?: { formules?: FormuleAbonnement[]; delaiGraceJours?: number };
+  horsLigne?: { quotaMinutesParJour: number };
 }
 
 export async function modifierParametresAdmin(modif: ModificationParametres): Promise<ParametresPlateforme> {
   const { data } = await api.put('/admin/parametres', modif);
   cachePublic = null;
   return data.data.parametres;
+}
+
+/**
+ * Attribue une formule à une boutique (paiement hors ligne, geste commercial).
+ * formule 'gratuit' : retour immédiat à la formule gratuite.
+ */
+export async function attribuerAbonnementVendeur(vendeurId: string, formule: string, mois?: number, montant?: number) {
+  const { data } = await api.put(`/admin/vendeurs/${vendeurId}/abonnement`, { formule, mois, montant });
+  return { message: data.message as string, abonnement: data.data.abonnement as { formule: string; expireAt: string | null } };
 }
 
 /** Taux de commission propre à une boutique ; null = taux par défaut */

@@ -49,7 +49,7 @@ export async function modifierStatutLivreur(
 
 export async function renvoyerInvitationLivreur(
   id: string
-): Promise<{ success: boolean; message: string; data: { lienActivation: string } }> {
+): Promise<{ success: boolean; message: string; data: Record<string, never> }> {
   const { data } = await api.post(`/vendeur/livreurs/${id}/renvoyer-invitation`);
   return data;
 }

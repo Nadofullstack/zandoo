@@ -6,6 +6,7 @@ import {
 } from '../../services/emailService.js';
 import { genererJetonUnique, hacherJeton, lienFront, poserSession } from '../../services/jetonService.js';
 import { deconnecterSocketsUtilisateur } from '../../realtime/socket.js';
+import { trouverUtilisateurParEmail } from '../../utils/email.js';
 
 /**
  * Sécurité du compte (un seul compte par adresse, acheteur et/ou vendeur) :
@@ -104,7 +105,12 @@ export const motDePasseOublie = async (req, res) => {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
 
     if (/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-      const user = await User.findOne({ email, isActive: true }).select('_id email fullName role');
+      /* Inclut les anciens comptes Gmail enregistrés sans points ; le lien part
+         toujours à l'adresse enregistrée sur le compte, jamais à celle tapée */
+      const user = await trouverUtilisateurParEmail(email, {
+        select: '_id email fullName role',
+        filtre: { isActive: true },
+      });
       if (user) {
         const { jeton, empreinte } = genererJetonUnique();
         await User.updateOne(

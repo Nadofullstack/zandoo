@@ -83,7 +83,7 @@ export default function ModalCreationLivreur({ ouvert, onFermer, onSucces }: Pro
       aria-modal="true"
       aria-labelledby="modal-creation-livreur-vendeur-titre"
     >
-      <div className="bg-surface w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden">
+      <div className="bg-surface w-full max-w-lg max-h-[90dvh] rounded-2xl shadow-2xl overflow-y-auto overscroll-contain">
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
@@ -113,7 +113,7 @@ export default function ModalCreationLivreur({ ouvert, onFermer, onSucces }: Pro
             {erreurs.global && <Alert variant="error">{erreurs.global}</Alert>}
 
             {/* Prénom + Nom */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
                 <label htmlFor="livreur-prenom" className="label-admin">
                   <User size={12} className="inline mr-1" aria-hidden="true" />

@@ -19,16 +19,25 @@ interface Props {
   publicites: PublicitePublique[];
   onVue: (id: string) => void;
   onClic: (id: string) => void;
+  /** Intégré dans la vitrine « split » : pas de conteneur propre, prend la hauteur de sa cellule */
+  integre?: boolean;
 }
 
 const DUREE_DIAPO_MS = 6500;
 const SEUIL_GLISSEMENT_PX = 80;
 
-/** Décalage d'entrée/sortie selon le sens de navigation */
+/** Glissement selon le sens de navigation : la diapositive suivante pousse la précédente */
 const variantesDiapo = {
-  entree: (sens: number) => ({ x: `${sens * 8}%`, opacity: 0 }),
-  centre: { x: '0%', opacity: 1, transition: { duration: 0.9, ease: EASE_SORTIE } },
-  sortie: (sens: number) => ({ x: `${sens * -8}%`, opacity: 0, transition: { duration: 0.6, ease: EASE_SORTIE } }),
+  entree: (sens: number) => ({ x: `${sens * 100}%`, opacity: 1 }),
+  centre: { x: '0%', opacity: 1, transition: { duration: 0.8, ease: EASE_SORTIE } },
+  sortie: (sens: number) => ({ x: `${sens * -100}%`, opacity: 1, transition: { duration: 0.8, ease: EASE_SORTIE } }),
+};
+
+/** « Réduire les animations » : simple fondu, sans mouvement */
+const variantesFondu = {
+  entree: { x: '0%', opacity: 0 },
+  centre: { x: '0%', opacity: 1, transition: { duration: 0.6 } },
+  sortie: { x: '0%', opacity: 0, transition: { duration: 0.6 } },
 };
 
 /**
@@ -36,7 +45,7 @@ const variantesDiapo = {
  * Lecture automatique avec barres de progression, glissement tactile, clavier,
  * pause au survol / onglet masqué / hors écran, et mesure d'audience.
  */
-export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Props) {
+export default function CarrouselPublicitaire({ publicites, onVue, onClic, integre = false }: Props) {
   const conteneur = useRef<HTMLElement>(null);
   const enVue = useInView(conteneur, { amount: 0.4 });
   const reduireAnimations = useReducedMotion();
@@ -50,7 +59,9 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
 
   const total = publicites.length;
   const active = publicites[index];
-  const lectureAuto = total > 1 && !reduireAnimations;
+  /* Défilement automatique dès 2 campagnes (bouton pause toujours disponible).
+     Avec « réduire les animations », les diapositives s'enchaînent en fondu. */
+  const lectureAuto = total > 1;
   const enPause = !lectureAuto || survol || pauseManuelle || ongletMasque || !enVue;
 
   /* ── Navigation ─────────────────────────────────────────────────────────── */
@@ -99,9 +110,7 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
 
   if (!active) return null;
 
-  return (
-    /* Bannière contenue dans la largeur du site (et non plein écran), coins arrondis */
-    <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-6">
+  const carrousel = (
     <section
       ref={conteneur}
       aria-roledescription="carrousel"
@@ -112,14 +121,14 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
       onMouseLeave={() => setSurvol(false)}
       onFocusCapture={() => setSurvol(true)}
       onBlurCapture={() => setSurvol(false)}
-      className="relative bg-[#011023] overflow-hidden rounded-2xl sm:rounded-3xl shadow-xl shadow-[#011023]/10 isolate focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FC7701] focus-visible:ring-offset-2"
+      className={`relative bg-[#011023] overflow-hidden rounded-2xl sm:rounded-3xl shadow-xl shadow-[#011023]/10 isolate focus:outline-none focus-visible:ring-2 focus-visible:ring-[#FC7701] focus-visible:ring-offset-2 ${integre ? 'h-full' : ''}`}
     >
-      <div className="relative h-[200px] min-[420px]:h-[230px] sm:h-[300px] lg:h-[360px] xl:h-[400px]">
+      <div className={`relative h-[200px] min-[420px]:h-[230px] sm:h-[300px] ${integre ? 'lg:h-full' : 'lg:h-[360px] xl:h-[400px]'}`}>
         <AnimatePresence initial={false} custom={sens}>
           <motion.div
             key={active._id}
             custom={sens}
-            variants={variantesDiapo}
+            variants={reduireAnimations ? variantesFondu : variantesDiapo}
             initial="entree"
             animate="centre"
             exit="sortie"
@@ -190,8 +199,11 @@ export default function CarrouselPublicitaire({ publicites, onVue, onClic }: Pro
         )}
       </div>
     </section>
-    </div>
   );
+
+  if (integre) return carrousel;
+  /* Bannière contenue dans la largeur du site (et non plein écran), coins arrondis */
+  return <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-6">{carrousel}</div>;
 }
 
 /* ── Diapositive ─────────────────────────────────────────────────────────── */

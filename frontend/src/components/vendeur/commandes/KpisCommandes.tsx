@@ -13,7 +13,7 @@ export default function KpisCommandes({ statistiques }: Props) {
       <h2 className="text-xs font-semibold text-[#74777d] uppercase tracking-wider mb-3">
         Mes commandes
       </h2>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
         <CarteStatistique
           titre="Total"
           valeur={statistiques.total}

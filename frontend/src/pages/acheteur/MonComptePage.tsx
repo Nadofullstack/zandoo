@@ -248,7 +248,7 @@ export default function MonComptePage() {
           />
 
           {/* Carte modale */}
-          <div className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+          <div className="relative w-full max-w-md max-h-[90dvh] overflow-y-auto overscroll-contain bg-white rounded-2xl shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             {/* En-tête */}
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
               <div>

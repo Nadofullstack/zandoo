@@ -23,6 +23,8 @@ export interface Vendeur {
   adresse?: { rue?: string; ville?: string; pays?: string; codePays?: string };
   /** Taux de commission propre (V2) ; null = taux par défaut de la plateforme */
   commission?: { taux: number | null };
+  /** Abonnement vendeur (V2) : formule en cours et fin de la période payée */
+  abonnement?: { formule?: string; expireAt?: string | null };
   emailContact?: string;
   telephoneContact?: string;
   documents?: DocumentsVendeur;

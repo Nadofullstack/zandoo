@@ -1,6 +1,6 @@
 import Vendeur from '../models/Vendeur.js';
 import {
-  FILTRE_PRODUIT_PUBLIC, estSuspendu, trouverCombinaison, prixPaye, libelleCombinaison,
+  FILTRE_PRODUIT_PUBLIC, estRetireDuPublic, trouverCombinaison, prixPaye, libelleCombinaison,
 } from '../models/Produit.js';
 
 /**
@@ -51,7 +51,7 @@ export async function filtreProduitsPublics() {
  */
 export function raisonIndisponibilite(produit) {
   if (!produit) return "Ce produit n'existe plus.";
-  if (estSuspendu(produit)) return "Ce produit n'est plus disponible à la vente.";
+  if (estRetireDuPublic(produit)) return "Ce produit n'est plus disponible à la vente.";
   if (!produit.vendeur || produit.vendeur.statut !== 'approuve') return "La boutique de ce produit n'est plus disponible.";
   if (!produit.enStock || produit.statut === 'en_rupture' || produit.quantiteDisponible <= 0) return 'Produit en rupture de stock.';
   return null;

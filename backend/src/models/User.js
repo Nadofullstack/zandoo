@@ -43,6 +43,9 @@ const userSchema = new mongoose.Schema(
       required: false,
       default: '',
       trim: true,
+      maxlength: [30, 'Numéro de téléphone trop long'],
+      /* Volontairement NON unique : seul l'e-mail identifie un compte.
+         Le téléphone ne sert jamais à se connecter. */
     },
     password: {
       type: String,
@@ -130,7 +133,7 @@ const userSchema = new mongoose.Schema(
       select: false,
     },
 
-    /** Token signé envoyé par email pour l'activation du compte livreur */
+    /** Empreinte SHA-256 du jeton d'activation livreur (le jeton en clair n'existe que dans l'e-mail) */
     activationToken: {
       type: String,
       default: undefined,

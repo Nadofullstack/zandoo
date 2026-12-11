@@ -9,6 +9,8 @@ import {
   notifierVendeurAnnulation,
   peutEtreAnnuleeParAcheteur,
 } from '../../services/commandeService.js';
+import { lirePagination } from '../../utils/pagination.js';
+import { motifRecherche } from '../../utils/recherche.js';
 
 /** Champs internes jamais exposés à l'acheteur */
 const PROJECTION_ACHETEUR = {
@@ -45,8 +47,6 @@ const calculerResume = async (acheteur) => {
   };
 };
 
-/** Échappe une saisie utilisateur avant de l'utiliser dans une RegExp */
-const echapperRegex = (texte) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /* ─────────────────────────────────────────────────────────────────────────────
    GET /api/acheteur/commandes
@@ -63,27 +63,25 @@ const echapperRegex = (texte) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 ───────────────────────────────────────────────────────────────────────────── */
 export const getMesCommandes = async (req, res) => {
   try {
-    const { groupe, statut, recherche = '', page = 1, limite = 10 } = req.query;
+    const { groupe, statut } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 10, max: 50 });
     const acheteur = new mongoose.Types.ObjectId(String(req.user._id));
 
     const filtre = { acheteur };
-    if (statut)      filtre.statut = statut;
-    else if (groupe) filtre.statut = { $in: GROUPES_STATUT[groupe] };
-
-    const terme = String(recherche).trim();
-    if (terme) {
-      const regex = new RegExp(echapperRegex(terme), 'i');
-      filtre.$or = [{ numero: regex }, { 'lignes.nomProduit': regex }];
+    if (typeof statut === 'string' && statut) filtre.statut = statut;
+    else if (typeof groupe === 'string' && Object.hasOwn(GROUPES_STATUT, groupe)) {
+      filtre.statut = { $in: GROUPES_STATUT[groupe] };
     }
 
-    const saut = (Number(page) - 1) * Number(limite);
+    const regex = motifRecherche(req.query.recherche);
+    if (regex) filtre.$or = [{ numero: regex }, { 'lignes.nomProduit': regex }];
 
     const [commandes, total, { compteurs }] = await Promise.all([
       Commande.find(filtre, { ...PROJECTION_ACHETEUR, historiqueStatut: 0 })
         .populate('vendeur', 'nomEntreprise logo slug')
         .sort({ createdAt: -1 })
         .skip(saut)
-        .limit(Number(limite))
+        .limit(limite)
         .lean(),
       Commande.countDocuments(filtre),
       calculerResume(acheteur),
@@ -96,9 +94,9 @@ export const getMesCommandes = async (req, res) => {
         compteurs,
         pagination: {
           total,
-          page:       Number(page),
-          limite:     Number(limite),
-          totalPages: Math.ceil(total / Number(limite)),
+          page,
+          limite,
+          totalPages: Math.ceil(total / limite),
         },
       },
     });

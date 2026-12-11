@@ -3,6 +3,7 @@ import slugify from 'slugify';
 import {
   CODES_PAYS, PAYS, PAYS_DEFAUT, TAUX_COMMISSION_MAX, codePaysDepuis,
 } from '../config/referentiel.js';
+import { validateurUrlMedia } from '../utils/urlsMedias.js';
 
 /**
  * Modèle Vendeur — profil vendeur lié à un Utilisateur (User).
@@ -94,6 +95,26 @@ const vendeurSchema = new mongoose.Schema(
       taux: { type: Number, min: 0, max: TAUX_COMMISSION_MAX, default: null },
     },
 
+    /**
+     * Abonnement vendeur (formules définies dans ParametresPlateforme.abonnement).
+     * Sans effet tant que le module « abonnementVendeur » est désactivé.
+     * Géré par services/abonnementVendeurService.js, jamais modifié directement.
+     */
+    abonnement: {
+      /** Code de la formule en cours ('gratuit' par défaut) */
+      formule:  { type: String, trim: true, lowercase: true, default: 'gratuit' },
+      /** Fin de la période payée (null pour la formule gratuite) */
+      expireAt: { type: Date, default: null },
+      /** Rappels d'échéance déjà envoyés pour la période en cours (remis à zéro au renouvellement) */
+      rappels: {
+        j7:       { type: Date, default: null },
+        j1:       { type: Date, default: null },
+        expire:   { type: Date, default: null },
+      },
+      /** Dernière attribution manuelle par l'administration */
+      offertPar: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    },
+
     /* Contact */
     emailContact: {
       type: String,
@@ -139,11 +160,13 @@ const vendeurSchema = new mongoose.Schema(
       type: String,
       default: null,
       trim: true,
+      validate: validateurUrlMedia,
     },
     banniere: {
       type: String,
       default: null,
       trim: true,
+      validate: validateurUrlMedia,
     },
     descriptionBoutique: {
       type: String,
@@ -216,6 +239,8 @@ vendeurSchema.pre('validate', async function () {
 /* Recherche catalogue : boutiques approuvées, filtrées par ville */
 vendeurSchema.index({ statut: 1, 'adresse.ville': 1 });
 vendeurSchema.index({ statut: 1, 'adresse.codePays': 1 });
+/* Tâche d'échéance des abonnements */
+vendeurSchema.index({ 'abonnement.formule': 1, 'abonnement.expireAt': 1 });
 
 const Vendeur = mongoose.model('Vendeur', vendeurSchema);
 export default Vendeur;

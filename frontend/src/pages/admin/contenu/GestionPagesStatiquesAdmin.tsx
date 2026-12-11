@@ -41,7 +41,7 @@ function PanelEdition({
         </div>
 
         <div className="overflow-y-auto flex-1 p-6 space-y-4">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className={labelCls}>Slug * <span className="text-gray-400 normal-case font-normal">(ex: a-propos)</span></label>
               <input value={form.slug} onChange={(e) => set('slug', e.target.value.toLowerCase().replace(/\s+/g, '-'))}
@@ -66,7 +66,7 @@ function PanelEdition({
               </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid sm:grid-cols-2 gap-4">
             <div>
               <label className={labelCls}>Méta-titre SEO <span className="text-gray-400 normal-case font-normal">(70 car. max)</span></label>
               <input value={form.metaTitre} onChange={(e) => set('metaTitre', e.target.value)} maxLength={70} className={inputCls} />

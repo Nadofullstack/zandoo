@@ -108,8 +108,8 @@ export default function ProfilLivreurVendeurPage() {
         <div className="space-y-4 animate-pulse">
           <div className="h-6 w-40 rounded bg-gray-200" />
           <div className="h-32 rounded-2xl bg-gray-200" />
-          <div className="grid lg:grid-cols-3 gap-5">
-            <div className="lg:col-span-2 space-y-4">
+          <div className="grid xl:grid-cols-3 gap-5">
+            <div className="xl:col-span-2 min-w-0 space-y-4">
               <div className="h-48 rounded-xl bg-gray-200" />
               <div className="h-36 rounded-xl bg-gray-200" />
             </div>
@@ -234,10 +234,10 @@ export default function ProfilLivreurVendeurPage() {
       </div>
 
       {/* ── Grille principale ────────────────────────────────── */}
-      <div className="grid lg:grid-cols-3 gap-5">
+      <div className="grid xl:grid-cols-3 gap-5">
 
         {/* Colonne principale */}
-        <div className="lg:col-span-2 space-y-5">
+        <div className="xl:col-span-2 min-w-0 space-y-5">
 
           {/* Compte utilisateur */}
           <section className="bg-surface border border-gray-200 rounded-xl p-5">

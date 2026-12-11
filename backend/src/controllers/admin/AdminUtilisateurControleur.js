@@ -1,4 +1,8 @@
 import User from '../../models/User.js';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
+import { emailDejaUtilise } from '../../utils/email.js';
+import { deconnecterSocketsUtilisateur } from '../../realtime/socket.js';
 import {
   getEvolutionUtilisateurs,
   getStatistiquesByRole,
@@ -52,12 +56,10 @@ export const getUtilisateurs = async (req, res) => {
     const {
       role,
       actif,
-      recherche = '',
       dateDebut,
       dateFin,
-      page  = 1,
-      limite = 20,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 20 });
 
     const filtre = {};
 
@@ -65,18 +67,14 @@ export const getUtilisateurs = async (req, res) => {
     if (actif === 'true')  filtre.isActive = true;
     if (actif === 'false') filtre.isActive = false;
 
-    if (recherche.trim()) {
-      const regex = new RegExp(recherche.trim(), 'i');
-      filtre.$or = [{ fullName: regex }, { email: regex }, { phone: regex }];
-    }
+    const regex = motifRecherche(req.query.recherche);
+    if (regex) filtre.$or = [{ fullName: regex }, { email: regex }, { phone: regex }];
 
     if (dateDebut || dateFin) {
       filtre.createdAt = {};
       if (dateDebut) filtre.createdAt.$gte = new Date(dateDebut);
       if (dateFin)   filtre.createdAt.$lte = new Date(dateFin);
     }
-
-    const saut = (Number(page) - 1) * Number(limite);
 
     const [utilisateurs, total] = await Promise.all([
       User.find(filtre, PROJECTION_SECURISEE)
@@ -149,10 +147,14 @@ export const modifierUtilisateur = async (req, res) => {
       });
     }
 
-    if (miseAJour.email) {
+    if (miseAJour.email !== undefined) {
+      /* Une valeur qui n'est pas une chaîne (objet, tableau) est refusée proprement */
+      if (typeof miseAJour.email !== 'string' || miseAJour.email.trim().length > 254
+          || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(miseAJour.email.trim())) {
+        return res.status(422).json({ success: false, message: 'Adresse e-mail invalide.' });
+      }
       miseAJour.email = miseAJour.email.toLowerCase().trim();
-      const existant = await User.findOne({ email: miseAJour.email, _id: { $ne: id } }).lean();
-      if (existant) {
+      if (await emailDejaUtilise(miseAJour.email, id)) {
         return res.status(409).json({
           success: false,
           message: 'Cette adresse e-mail est déjà utilisée par un autre compte.',
@@ -212,6 +214,9 @@ export const modifierStatutUtilisateur = async (req, res) => {
     if (!utilisateur) {
       return res.status(404).json({ success: false, message: 'Utilisateur introuvable.' });
     }
+
+    /* Suspension : coupe aussi la messagerie en direct (les requêtes HTTP sont déjà refusées) */
+    if (!isActive) deconnecterSocketsUtilisateur(id);
 
     return res.status(200).json({
       success: true,

@@ -4,6 +4,7 @@ import { logoutUser, lireSession, supprimerSession } from '../../../services/aut
 import logo from '../../../assets/logo.jpg';
 
 import { LIENS_LIVREUR } from './liensLivreur';
+import BoutonInstallerApp from '../../pwa/BoutonInstallerApp';
 
 /** Sidebar de l'espace livreur — ordinateur uniquement (sur mobile : NavigationMobileLivreur). */
 export default function SidebarLivreur() {
@@ -66,6 +67,8 @@ export default function SidebarLivreur() {
             </div>
           </div>
         )}
+        <BoutonInstallerApp />
+
         <button
           onClick={seDeconnecter}
           className="w-full cursor-pointer flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-400 hover:bg-red-500/10 hover:text-red-300 transition-colors"

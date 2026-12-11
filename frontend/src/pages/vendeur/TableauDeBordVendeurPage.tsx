@@ -151,7 +151,7 @@ export default function TableauDeBordVendeurPage() {
             <h2 className="text-sm font-bold text-primary uppercase tracking-wider mb-3">
               Répartition des commandes
             </h2>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
               {Object.entries(dashboard.commandes.parStatut).map(([statut, nb]) => (
                 <div key={statut} className="bg-white border border-gray-200 rounded-xl p-4 text-center">
                   <p className="text-2xl font-extrabold text-primary">{nb}</p>

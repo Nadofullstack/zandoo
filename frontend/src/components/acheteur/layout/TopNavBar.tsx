@@ -3,6 +3,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { Search, ShoppingCart, User, Menu, X, Heart, Flame, MessagesSquare, LayoutGrid, ChevronDown } from 'lucide-react';
 import logozandoo from '../../../assets/logozandoo.png';
+import BoutonInstallerApp from '../../pwa/BoutonInstallerApp';
 import { lireSession, rafraichirSession } from '../../../services/auth/authService';
 import { useNombreArticlesPanier } from '../../../context/PanierContext';
 import { useFavoris } from '../../../context/FavorisContext';
@@ -275,6 +276,8 @@ export default function TopNavBar() {
                 Connexion
               </Link>
             )}
+
+            <BoutonInstallerApp className="!rounded-lg !gap-2 !text-white/70 hover:!text-white" />
           </div>
         </div>
       )}

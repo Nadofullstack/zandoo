@@ -1,190 +1,184 @@
-import { Link } from 'react-router-dom';
-import { BookOpen, Eye, PenLine, Trash2, Plus, Loader2 } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { BookOpen, Eye, FileText, ImageOff, PenLine, Plus, Trash2 } from 'lucide-react';
 import DispositionAdmin from '../../../components/admin/layout/DispositionAdmin';
 import CarteStatistique from '../../../components/admin/modal/CarteStatistique';
 import Pagination from '../../../components/admin/modal/Pagination';
 import ModalConfirmation from '../../../components/admin/modal/ModalConfirmation';
-import Alert from '../../../components/ui/Alert';
 import ChampRecherche from '../../../components/admin/modal/ChampRecherche';
+import Alert from '../../../components/ui/Alert';
+import ModalArticle, { LIBELLES_CATEGORIE, LIBELLES_STATUT } from '../../../components/admin/articles/ModalArticle';
 import { useGestionArticles } from '../../../hooks/admin/useGestionArticles';
-import type { Article, StatutArticle, CategorieEditoriale } from '../../../types/admin';
+import type { Article, CategorieEditoriale, StatutArticle } from '../../../types/admin';
 
 const BADGE_STATUT: Record<StatutArticle, string> = {
-  brouillon: 'bg-gray-100   text-gray-600   border border-gray-200',
-  publie:    'bg-green-100  text-green-800  border border-green-200',
-  archive:   'bg-orange-100 text-orange-700 border border-orange-200',
-};
-const LABEL_STATUT: Record<StatutArticle, string> = { brouillon: 'Brouillon', publie: 'Publié', archive: 'Archivé' };
-const LABEL_CAT: Record<CategorieEditoriale, string> = {
-  actualite: 'Actualité', conseil: 'Conseil', mise_a_jour: 'Mise à jour', autre: 'Autre',
+  brouillon: 'bg-gray-100 text-gray-600',
+  publie:    'bg-green-100 text-green-700',
+  archive:   'bg-orange-100 text-orange-700',
 };
 
-const selectCls = "px-3 py-2.5 bg-white border border-[#c4c6cd] rounded-lg text-sm text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 transition-all";
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 
+/**
+ * Blog & actualités — liste des articles.
+ * La rédaction se fait dans une fenêtre (ModalArticle). Son ouverture est reflétée
+ * dans l'adresse (?article=nouveau ou ?article=<id>) : le bouton Retour du
+ * navigateur la ferme, et un lien direct vers un article l'ouvre.
+ */
 export default function ListeArticlesAdmin() {
-  const {
-    articles, pagination, statistiques, chargement, chargementAction, erreur,
-    filtre, setFiltre, supprimer,
-  } = useGestionArticles();
-
-  const [modalSuppr, setModalSuppr] = useState<{ ouvert: boolean; article: Article | null }>({ ouvert: false, article: null });
+  const { articles, pagination, statistiques, chargement, chargementAction, erreur, filtre, setFiltre, supprimer, recharger } = useGestionArticles();
+  const [params, setParams] = useSearchParams();
+  const [aSupprimer, setASupprimer] = useState<Article | null>(null);
   const [succes, setSucces] = useState<string | null>(null);
 
-  const handleSupprimer = async () => {
-    if (modalSuppr.article) {
-      await supprimer(modalSuppr.article._id);
-      setSucces('Article supprimé.'); setTimeout(() => setSucces(null), 3000);
-    }
-    setModalSuppr({ ouvert: false, article: null });
+  const cible = params.get('article');
+  const ouvrir = (id: string | null) => setParams((p) => { const s = new URLSearchParams(p); s.set('article', id ?? 'nouveau'); return s; });
+  const fermer = () => setParams((p) => { const s = new URLSearchParams(p); s.delete('article'); return s; }, { replace: true });
+
+  const annoncer = (message: string) => {
+    setSucces(message);
+    setTimeout(() => setSucces(null), 3500);
   };
+
+  const confirmerSuppression = async () => {
+    if (!aSupprimer) return;
+    await supprimer(aSupprimer._id);
+    setASupprimer(null);
+    annoncer('Article supprimé.');
+  };
+
+  const onglets: { valeur: StatutArticle | ''; libelle: string; total?: number }[] = [
+    { valeur: '', libelle: 'Tous', total: statistiques?.total },
+    { valeur: 'publie', libelle: 'Publiés', total: statistiques?.publies },
+    { valeur: 'brouillon', libelle: 'Brouillons', total: statistiques?.brouillons },
+    { valeur: 'archive', libelle: 'Archivés', total: statistiques?.archives },
+  ];
 
   return (
     <DispositionAdmin>
-      <header className="mb-6 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+      <header className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Blog & Actualités</h1>
-          <p className="text-sm text-[#74777d] mt-1">Publiez et gérez les articles de la plateforme.</p>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-primary">Blog & actualités</h1>
+          <p className="text-sm text-[#74777d] mt-1">Rédigez des articles pour informer et conseiller acheteurs et vendeurs.</p>
         </div>
-        <Link to="/admin/articles/nouveau"
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-semibold hover:bg-accent/90 transition-colors shrink-0">
-          <Plus size={16} /> Nouvel article
-        </Link>
+        <button type="button" onClick={() => ouvrir(null)}
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-accent text-white text-sm font-bold hover:bg-accent/90 shadow-sm shadow-accent/20 transition-colors cursor-pointer shrink-0">
+          <Plus size={17} /> Nouvel article
+        </button>
       </header>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-6">
-        <CarteStatistique titre="Total"      valeur={statistiques?.total      ?? 0} icone={BookOpen} couleur="primary" />
-        <CarteStatistique titre="Publiés"    valeur={statistiques?.publies    ?? 0} icone={Eye}      couleur="success" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
+        <CarteStatistique titre="Articles"   valeur={statistiques?.total ?? 0}      icone={BookOpen} couleur="primary" />
+        <CarteStatistique titre="Publiés"    valeur={statistiques?.publies ?? 0}    icone={FileText} couleur="success" />
         <CarteStatistique titre="Brouillons" valeur={statistiques?.brouillons ?? 0} icone={PenLine}  couleur="warning" />
-        <CarteStatistique titre="Vues"       valeur={statistiques?.vues       ?? 0} icone={Eye}      couleur="accent"  />
+        <CarteStatistique titre="Lectures"   valeur={statistiques?.vues ?? 0}       icone={Eye}      couleur="accent" />
       </div>
 
-      {erreur  && <div className="mb-4"><Alert variant="error">{erreur}</Alert></div>}
-      {succes  && <div className="mb-4"><Alert variant="success">{succes}</Alert></div>}
+      {erreur && <div className="mb-4"><Alert variant="error">{erreur}</Alert></div>}
+      {succes && <div className="mb-4"><Alert variant="success">{succes}</Alert></div>}
 
       <div className="bg-surface border border-gray-200 rounded-2xl shadow-sm overflow-hidden">
-        <div className="p-4 border-b border-gray-100 flex flex-wrap gap-3">
-          <ChampRecherche valeur={filtre.recherche}
-            onChange={(v) => setFiltre({ recherche: v, page: 1 })} placeholder="Rechercher un article…" />
-          <select value={filtre.statut} onChange={(e) => setFiltre({ statut: e.target.value as StatutArticle | '', page: 1 })} className={selectCls}>
-            <option value="">Tous statuts</option>
-            <option value="brouillon">Brouillon</option>
-            <option value="publie">Publié</option>
-            <option value="archive">Archivé</option>
-          </select>
-          <select value={filtre.categorieEditoriale} onChange={(e) => setFiltre({ categorieEditoriale: e.target.value as CategorieEditoriale | '', page: 1 })} className={selectCls}>
-            <option value="">Toutes catégories</option>
-            <option value="actualite">Actualité</option>
-            <option value="conseil">Conseil</option>
-            <option value="mise_a_jour">Mise à jour</option>
-            <option value="autre">Autre</option>
-          </select>
+        {/* Filtres */}
+        <div className="p-4 border-b border-gray-100 space-y-3">
+          <div className="flex gap-1 overflow-x-auto [scrollbar-width:none]" role="tablist" aria-label="Statut">
+            {onglets.map((o) => {
+              const actif = filtre.statut === o.valeur;
+              return (
+                <button key={o.libelle} type="button" role="tab" aria-selected={actif} onClick={() => setFiltre({ statut: o.valeur, page: 1 })}
+                  className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm font-semibold cursor-pointer transition-colors ${
+                    actif ? 'bg-primary text-white' : 'text-[#74777d] hover:bg-gray-100'
+                  }`}>
+                  {o.libelle}
+                  {o.total !== undefined && (
+                    <span className={`text-[11px] px-1.5 py-0.5 rounded-full tabular-nums ${actif ? 'bg-white/20' : 'bg-gray-100'}`}>{o.total}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <ChampRecherche valeur={filtre.recherche} onChange={(v) => setFiltre({ recherche: v, page: 1 })} placeholder="Rechercher par titre ou tag…" />
+            <select
+              value={filtre.categorieEditoriale}
+              onChange={(e) => setFiltre({ categorieEditoriale: e.target.value as CategorieEditoriale | '', page: 1 })}
+              aria-label="Catégorie"
+              className="px-3 py-2.5 bg-white border border-[#c4c6cd] rounded-lg text-sm text-primary outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+            >
+              <option value="">Toutes les catégories</option>
+              {(Object.keys(LIBELLES_CATEGORIE) as CategorieEditoriale[]).map((c) => <option key={c} value={c}>{LIBELLES_CATEGORIE[c]}</option>)}
+            </select>
+          </div>
         </div>
 
-        <div className="p-4">
+        {/* Liste */}
+        <div className="p-3 sm:p-4">
           {chargement ? (
-            <div className="space-y-3">{[...Array(6)].map((_, i) => <div key={i} className="h-14 rounded-lg bg-gray-100 animate-pulse" />)}</div>
+            <div className="space-y-3">{[...Array(5)].map((_, i) => <div key={i} className="h-24 rounded-xl bg-gray-100 animate-pulse" />)}</div>
           ) : articles.length === 0 ? (
-            <p className="text-center py-16 text-[#74777d] text-sm">Aucun article trouvé.</p>
+            <div className="flex flex-col items-center text-center py-16">
+              <div className="w-16 h-16 rounded-2xl bg-orange-50 flex items-center justify-center mb-4"><BookOpen size={28} className="text-accent" /></div>
+              <p className="font-bold text-primary">{filtre.recherche || filtre.statut || filtre.categorieEditoriale ? 'Aucun article ne correspond' : 'Aucun article pour le moment'}</p>
+              <p className="text-sm text-[#74777d] mt-1 max-w-xs">Partagez une actualité, un conseil de vente ou une nouveauté de la plateforme.</p>
+              <button type="button" onClick={() => ouvrir(null)} className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-accent hover:underline cursor-pointer">
+                <Plus size={16} /> Écrire un article
+              </button>
+            </div>
           ) : (
-            <>
-            {/* Mobile et tablette : cartes */}
-            <ul className="lg:hidden grid gap-3 md:grid-cols-2" aria-label="Liste des articles">
-              {articles.map((art) => (
-                <li key={art._id} className="rounded-xl border border-gray-200 bg-white p-3.5 flex flex-col">
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="font-semibold text-primary text-sm line-clamp-2">{art.titre}</p>
-                    <span className={`shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${BADGE_STATUT[art.statut]}`}>
-                      {LABEL_STATUT[art.statut]}
+            <ul className="divide-y divide-gray-100" aria-label="Articles">
+              {articles.map((a) => (
+                <li key={a._id} className="group flex items-center gap-3 sm:gap-4 py-3 px-1 sm:px-2 rounded-xl hover:bg-gray-50/80 transition-colors">
+                  <button type="button" onClick={() => ouvrir(a._id)} className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0 text-left cursor-pointer">
+                    <span className="w-20 h-14 sm:w-28 sm:h-[72px] rounded-lg overflow-hidden bg-gray-100 shrink-0 flex items-center justify-center">
+                      {a.imageCouverture
+                        ? <img src={a.imageCouverture} alt="" loading="lazy" className="w-full h-full object-cover" />
+                        : <ImageOff size={20} className="text-gray-300" />}
                     </span>
-                  </div>
-                  {art.resume && <p className="text-xs text-[#74777d] line-clamp-2 mt-1">{art.resume}</p>}
-                  <p className="text-xs text-[#74777d] mt-2">
-                    {LABEL_CAT[art.categorieEditoriale]} · {art.auteur?.fullName ?? '—'} · {art.vues.toLocaleString('fr-FR')} vues
-                  </p>
-                  <div className="flex items-center justify-between gap-2 mt-auto pt-3 border-t border-gray-100">
-                    <span className="text-xs text-[#74777d]">
-                      {new Date(art.publieAt ?? art.createdAt).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' })}
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-2 mb-0.5">
+                        <span className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold ${BADGE_STATUT[a.statut]}`}>{LIBELLES_STATUT[a.statut]}</span>
+                        <span className="text-[11px] font-semibold text-accent">{LIBELLES_CATEGORIE[a.categorieEditoriale]}</span>
+                      </span>
+                      <span className="block font-bold text-primary text-sm sm:text-base truncate group-hover:text-accent transition-colors">{a.titre}</span>
+                      {a.resume && <span className="hidden sm:block text-xs text-[#74777d] truncate mt-0.5">{a.resume}</span>}
+                      <span className="block text-[11px] text-[#74777d] mt-1">
+                        {a.auteur?.fullName ?? '—'} · {formatDate(a.publieAt ?? a.createdAt)} · {a.vues.toLocaleString('fr-FR')} lecture{a.vues > 1 ? 's' : ''}
+                      </span>
                     </span>
-                    <div className="flex items-center">
-                      {chargementAction ? <Loader2 size={17} className="animate-spin text-accent" /> : <>
-                        <Link to={`/admin/articles/${art._id}`} aria-label={`Modifier ${art.titre}`}
-                          className="p-2 rounded-lg text-primary hover:bg-primary/10"><PenLine size={17} /></Link>
-                        <button onClick={() => setModalSuppr({ ouvert: true, article: art })} aria-label={`Supprimer ${art.titre}`}
-                          className="p-2 rounded-lg text-red-500 hover:bg-red-50"><Trash2 size={17} /></button>
-                      </>}
-                    </div>
+                  </button>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button type="button" onClick={() => ouvrir(a._id)} aria-label={`Modifier ${a.titre}`} title="Modifier"
+                      className="p-2 rounded-lg text-primary hover:bg-primary/10 cursor-pointer"><PenLine size={17} /></button>
+                    <button type="button" onClick={() => setASupprimer(a)} aria-label={`Supprimer ${a.titre}`} title="Supprimer"
+                      disabled={chargementAction}
+                      className="p-2 rounded-lg text-red-500 hover:bg-red-50 cursor-pointer disabled:opacity-40"><Trash2 size={17} /></button>
                   </div>
                 </li>
               ))}
             </ul>
-            <div className="hidden lg:block overflow-x-auto rounded-xl border border-gray-200">
-              <table className="w-full text-sm" aria-label="Liste des articles">
-                <thead className="bg-gray-50 border-b border-gray-200">
-                  <tr>
-                    {['Titre', 'Catégorie', 'Auteur', 'Statut', 'Vues', 'Date', ''].map((h) => (
-                      <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-[#74777d] uppercase tracking-wider">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-100">
-                  {articles.map((art) => (
-                    <tr key={art._id} className="hover:bg-gray-50/60 transition-colors">
-                      <td className="px-4 py-3.5 max-w-[220px]">
-                        <p className="font-medium text-primary truncate">{art.titre}</p>
-                        {art.resume && <p className="text-xs text-[#74777d] truncate mt-0.5">{art.resume}</p>}
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[#74777d]">{LABEL_CAT[art.categorieEditoriale]}</td>
-                      <td className="px-4 py-3.5 text-xs text-[#74777d]">{art.auteur?.fullName ?? '—'}</td>
-                      <td className="px-4 py-3.5">
-                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${BADGE_STATUT[art.statut]}`}>
-                          {LABEL_STATUT[art.statut]}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3.5 text-xs text-[#74777d]">{art.vues.toLocaleString('fr-FR')}</td>
-                      <td className="px-4 py-3.5 text-xs text-[#74777d] whitespace-nowrap">
-                        {art.publieAt
-                          ? new Date(art.publieAt).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', year:'numeric' })
-                          : new Date(art.createdAt).toLocaleDateString('fr-FR', { day:'2-digit', month:'short', year:'numeric' })}
-                      </td>
-                      <td className="px-4 py-3.5">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {chargementAction ? <Loader2 size={16} className="animate-spin text-accent" /> : <>
-                            <Link to={`/admin/articles/${art._id}`} title="Modifier"
-                              className="p-1.5 rounded-lg text-primary hover:bg-primary/10 transition-colors">
-                              <PenLine size={16} />
-                            </Link>
-                            <button onClick={() => setModalSuppr({ ouvert: true, article: art })} title="Supprimer"
-                              className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 transition-colors">
-                              <Trash2 size={16} />
-                            </button>
-                          </>}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            </>
           )}
 
-          {pagination && !chargement && (
-            <Pagination page={pagination.page} totalPages={pagination.totalPages}
-              total={pagination.total} limite={pagination.limite}
+          {pagination && !chargement && pagination.totalPages > 1 && (
+            <Pagination page={pagination.page} totalPages={pagination.totalPages} total={pagination.total} limite={pagination.limite}
               onChangerPage={(p) => setFiltre({ page: p })} />
           )}
         </div>
       </div>
 
+      <ModalArticle
+        ouvert={cible !== null}
+        articleId={cible && cible !== 'nouveau' ? cible : null}
+        onFermer={fermer}
+        onEnregistre={(message) => { fermer(); recharger(); annoncer(message); }}
+      />
+
       <ModalConfirmation
-        ouvert={modalSuppr.ouvert}
+        ouvert={aSupprimer !== null}
         titre="Supprimer cet article ?"
-        description={`« ${modalSuppr.article?.titre} » sera définitivement supprimé.`}
+        description={`« ${aSupprimer?.titre ?? ''} » sera définitivement supprimé. Pour le retirer sans le perdre, passez-le plutôt en « Archivé ».`}
         labelConfirmer="Supprimer" variante="danger" chargement={chargementAction}
-        onConfirmer={handleSupprimer}
-        onAnnuler={() => setModalSuppr({ ouvert: false, article: null })}
+        onConfirmer={confirmerSuppression}
+        onAnnuler={() => setASupprimer(null)}
       />
     </DispositionAdmin>
   );

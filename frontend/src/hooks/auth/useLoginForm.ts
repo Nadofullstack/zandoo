@@ -36,7 +36,9 @@ export function useLoginForm() {
 
   function validate(): LoginErrors {
     const errs: LoginErrors = {};
-    if (!form.identifier.trim()) errs.identifier = "L'e-mail ou le téléphone est requis.";
+    const email = form.identifier.trim();
+    if (!email) errs.identifier = "L'adresse e-mail est requise.";
+    else if (!/^\S+@\S+\.\S+$/.test(email)) errs.identifier = 'Adresse e-mail invalide.';
     if (!form.password) errs.password = 'Le mot de passe est requis.';
     return errs;
   }

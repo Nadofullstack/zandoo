@@ -3,14 +3,11 @@ import { createRoot } from 'react-dom/client';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import './index.css';
 import App from './App.tsx';
-import logo from './assets/logo.jpg';
+import { demarrerQuotaHorsLigne } from './pwa/quotaHorsLigne';
+import './pwa/installation'; // capte l'invitation d'installation dès le chargement
 
-// Définir le logo comme favicon du navigateur
-const favicon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-
-if (favicon) {
-  favicon.href = logo;
-}
+// Décompte (invisible) du temps d'utilisation hors connexion
+demarrerQuotaHorsLigne();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

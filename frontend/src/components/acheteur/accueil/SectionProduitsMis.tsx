@@ -1,6 +1,6 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronLeft, ChevronRight, ArrowRight } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { ProduitResume } from '../../../types/acheteur';
 import CarteProduit from './CarteProduit';
 
@@ -8,6 +8,8 @@ interface Props {
   titre: string;
   sousTitre?: string;
   produits: ProduitResume[];
+  /** Meilleures ventes : active l'onglet « Populaires » */
+  populaires?: ProduitResume[];
   chargement: boolean;
   lienVoirPlus?: string;
   /** En mode inline, pas de section wrapper avec padding/max-width */
@@ -18,19 +20,12 @@ export default function SectionProduitsMis({
   titre,
   sousTitre,
   produits,
+  populaires = [],
   chargement,
   lienVoirPlus = '/catalogue',
   mode = 'section',
 }: Props) {
-  const refDefilement = useRef<HTMLDivElement>(null);
   const [ongletActif, setOngletActif] = useState<'nouveautes' | 'populaires'>('nouveautes');
-
-  const defiler = (dir: 'gauche' | 'droite') => {
-    refDefilement.current?.scrollBy({
-      left: dir === 'droite' ? 320 : -320,
-      behavior: 'smooth',
-    });
-  };
 
   /* ── Squelettes ───────────────────────────────── */
   if (chargement) {
@@ -61,7 +56,11 @@ export default function SectionProduitsMis({
     );
   }
 
-  if (!produits.length) return null;
+  if (!produits.length && !populaires.length) return null;
+
+  const avecOnglets = produits.length > 0 && populaires.length > 0;
+  const affiches = (ongletActif === 'populaires' && populaires.length) || !produits.length ? populaires : produits;
+  const lienTout = ongletActif === 'populaires' && avecOnglets ? '/catalogue' : lienVoirPlus;
 
   const contenu = (
     <>
@@ -71,13 +70,19 @@ export default function SectionProduitsMis({
           <p className="text-[#FC7701] text-xs font-bold uppercase tracking-widest mb-2">
             {sousTitre ?? 'Sélection du moment'}
           </p>
-          <h2 className={`font-black text-[#011023] leading-tight ${mode === 'inline' ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'}`}>{titre}</h2>
+          <h2 className={`font-black text-[#011023] leading-tight ${mode === 'inline' ? 'text-xl sm:text-2xl' : 'text-2xl sm:text-3xl'}`}>
+            {affiches === populaires && avecOnglets ? 'Les plus vendus' : titre}
+          </h2>
         </div>
 
         <div className="flex items-center gap-3">
-          {/* Onglets */}
-          <div className="flex bg-white border border-gray-200 rounded-xl p-1 gap-1">
+          {/* Onglets (seulement s'il y a les deux listes) */}
+          {avecOnglets && (
+          <div className="flex bg-white border border-gray-200 rounded-xl p-1 gap-1" role="tablist">
             <button
+              type="button"
+              role="tab"
+              aria-selected={ongletActif === 'nouveautes'}
               onClick={() => setOngletActif('nouveautes')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 ongletActif === 'nouveautes'
@@ -88,6 +93,9 @@ export default function SectionProduitsMis({
               Nouveautés
             </button>
             <button
+              type="button"
+              role="tab"
+              aria-selected={ongletActif === 'populaires'}
               onClick={() => setOngletActif('populaires')}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                 ongletActif === 'populaires'
@@ -98,30 +106,13 @@ export default function SectionProduitsMis({
               Populaires
             </button>
           </div>
-
-          {/* Flèches — masquées sur mobile */}
-          <div className="hidden sm:flex gap-1.5">
-            <button
-              onClick={() => defiler('gauche')}
-              className="w-9 h-9 rounded-xl border border-gray-200 bg-white flex items-center justify-center hover:border-[#FC7701] hover:text-[#FC7701] transition-all"
-              aria-label="Précédent"
-            >
-              <ChevronLeft size={18} />
-            </button>
-            <button
-              onClick={() => defiler('droite')}
-              className="w-9 h-9 rounded-xl border border-gray-200 bg-white flex items-center justify-center hover:border-[#FC7701] hover:text-[#FC7701] transition-all"
-              aria-label="Suivant"
-            >
-              <ChevronRight size={18} />
-            </button>
-          </div>
+          )}
         </div>
       </div>
 
       {/* Grille : 2 colonnes sur mobile, 3 sur sm, 5 sur lg */}
-      <div ref={refDefilement} className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
-        {produits.slice(0, 100).map((produit) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-5">
+        {affiches.map((produit) => (
           <CarteProduit key={produit._id} produit={produit} />
         ))}
       </div>
@@ -129,7 +120,7 @@ export default function SectionProduitsMis({
       {/* Voir tout */}
       <div className="text-center mt-8 sm:mt-10">
         <Link
-          to={lienVoirPlus}
+          to={lienTout}
           className="inline-flex items-center gap-2 border-2 border-[#011023] text-[#011023] font-semibold px-8 py-3 rounded-xl hover:bg-[#011023] hover:text-white transition-all text-sm"
         >
           Voir tous les produits

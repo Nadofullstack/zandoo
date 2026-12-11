@@ -1,8 +1,28 @@
 import User    from '../../models/User.js';
 import Livreur from '../../models/Livreur.js';
-import { poserSession } from '../../services/jetonService.js';
+import { poserSession, hacherJeton } from '../../services/jetonService.js';
 
-const REGEX_MDP_FORT = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/;
+const REGEX_MDP_FORT = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,128}$/;
+
+/** Jeton d'activation : 32 octets aléatoires en hexadécimal (voir genererJetonUnique) */
+const FORMAT_JETON = /^[a-f0-9]{64}$/;
+
+const LIEN_INVALIDE = { success: false, message: 'Ce lien d\'activation est invalide ou a expiré.' };
+
+/**
+ * Filtre de recherche d'un compte livreur par jeton d'activation.
+ * Seule l'empreinte SHA-256 du jeton est stockée en base : une fuite de la base
+ * (sauvegarde, accès en lecture) ne permet pas d'utiliser les liens en cours.
+ * Retourne null si le jeton n'a pas le bon format (inutile d'interroger la base).
+ */
+const filtreJetonActivation = (token) => {
+  if (typeof token !== 'string' || !FORMAT_JETON.test(token)) return null;
+  return {
+    activationToken:    hacherJeton(token),
+    activationTokenExp: { $gt: new Date() },
+    role:               'livreur',
+  };
+};
 
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -11,19 +31,13 @@ const REGEX_MDP_FORT = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/
 ───────────────────────────────────────────────────────────────────────────── */
 export const verifierTokenActivation = async (req, res) => {
   try {
-    const { token } = req.params;
-
-    const utilisateur = await User.findOne({
-      activationToken:    token,
-      activationTokenExp: { $gt: new Date() },
-      role:               'livreur',
-    }).select('fullName email activationTokenExp');
+    const filtre = filtreJetonActivation(req.params.token);
+    const utilisateur = filtre
+      ? await User.findOne(filtre).select('fullName email activationTokenExp')
+      : null;
 
     if (!utilisateur) {
-      return res.status(400).json({
-        success: false,
-        message: 'Ce lien d\'activation est invalide ou a expiré.',
-      });
+      return res.status(400).json(LIEN_INVALIDE);
     }
 
     return res.status(200).json({
@@ -46,11 +60,15 @@ export const verifierTokenActivation = async (req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const changerMotDePasseInitial = async (req, res) => {
   try {
-    const { token } = req.params;
-    const { motDePasseTemp, nouveauMotDePasse, confirmationMotDePasse } = req.body;
+    const { motDePasseTemp, nouveauMotDePasse, confirmationMotDePasse } = req.body ?? {};
 
-    /* Validation des champs */
-    if (!motDePasseTemp || !nouveauMotDePasse || !confirmationMotDePasse) {
+    /* Validation des champs (chaînes uniquement : un tableau ou un objet ferait planter bcrypt) */
+    if (
+      typeof motDePasseTemp !== 'string' || typeof nouveauMotDePasse !== 'string'
+      || typeof confirmationMotDePasse !== 'string'
+      || !motDePasseTemp || !nouveauMotDePasse || !confirmationMotDePasse
+      || motDePasseTemp.length > 128
+    ) {
       return res.status(422).json({
         success: false,
         message: 'Tous les champs sont obligatoires.',
@@ -68,17 +86,16 @@ export const changerMotDePasseInitial = async (req, res) => {
     if (!REGEX_MDP_FORT.test(nouveauMotDePasse)) {
       return res.status(422).json({
         success: false,
-        message: 'Le mot de passe doit contenir au moins 8 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.',
+        message: 'Le mot de passe doit contenir entre 8 et 128 caractères, une majuscule, une minuscule, un chiffre et un caractère spécial.',
         errors: [{ field: 'nouveauMotDePasse', message: 'Mot de passe trop faible.' }],
       });
     }
 
     /* Récupération de l'utilisateur via le token */
-    const utilisateur = await User.findOne({
-      activationToken:    token,
-      activationTokenExp: { $gt: new Date() },
-      role:               'livreur',
-    }).select('+password +mustChangePassword +activationToken +activationTokenExp');
+    const filtre = filtreJetonActivation(req.params.token);
+    const utilisateur = filtre
+      ? await User.findOne(filtre).select('+password +mustChangePassword +activationToken +activationTokenExp')
+      : null;
 
     if (!utilisateur) {
       return res.status(400).json({
@@ -103,6 +120,9 @@ export const changerMotDePasseInitial = async (req, res) => {
     utilisateur.activationToken    = undefined;
     utilisateur.activationTokenExp = undefined;
     utilisateur.isVerified         = true;
+    utilisateur.motDePasseModifieAt = new Date();
+    /* Toute session antérieure (mot de passe temporaire) devient invalide */
+    utilisateur.versionSession     = (utilisateur.versionSession ?? 0) + 1;
     await utilisateur.save();
 
     /* Connexion automatique après le changement */
@@ -133,20 +153,20 @@ export const changerMotDePasseInitial = async (req, res) => {
 ───────────────────────────────────────────────────────────────────────────── */
 export const completerProfil = async (req, res) => {
   try {
-    const {
-      telephone,
-      typeVehicule,
-      numeroplaque,
-      villeService,
-      zonelivraison,
-    } = req.body;
+    /* Chaînes uniquement, longueur bornée : un tableau/objet ferait planter .trim() */
+    const texte = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+    const telephone     = texte(req.body?.telephone, 30);
+    const typeVehicule  = texte(req.body?.typeVehicule, 20);
+    const numeroplaque  = texte(req.body?.numeroplaque, 20).toUpperCase();
+    const villeService  = texte(req.body?.villeService, 100);
+    const zonelivraison = texte(req.body?.zonelivraison, 200);
 
     /* Validation des champs obligatoires */
     const champsManquants = [];
-    if (!telephone?.trim())    champsManquants.push('telephone');
-    if (!typeVehicule?.trim()) champsManquants.push('typeVehicule');
-    if (!villeService?.trim()) champsManquants.push('villeService');
-    if (!zonelivraison?.trim()) champsManquants.push('zonelivraison');
+    if (!telephone)     champsManquants.push('telephone');
+    if (!typeVehicule)  champsManquants.push('typeVehicule');
+    if (!villeService)  champsManquants.push('villeService');
+    if (!zonelivraison) champsManquants.push('zonelivraison');
 
     if (champsManquants.length > 0) {
       return res.status(422).json({
@@ -164,28 +184,48 @@ export const completerProfil = async (req, res) => {
       });
     }
 
-    /* Mise à jour du profil Livreur */
+    if (!/^\+?[0-9\s\-().]{7,25}$/.test(telephone)) {
+      return res.status(422).json({
+        success: false,
+        message: 'Numéro de téléphone invalide.',
+        errors: [{ field: 'telephone', message: 'Numéro de téléphone invalide.' }],
+      });
+    }
+
+    const actuel = await Livreur.findOne({ utilisateur: req.user._id }).select('statut profilComplete').lean();
+    if (!actuel) {
+      return res.status(404).json({ success: false, message: 'Profil livreur introuvable.' });
+    }
+
+    const miseAJour = {
+      telephone,
+      typeVehicule,
+      numeroplaque:   numeroplaque || null,
+      villeService,
+      zonelivraison,
+      profilComplete: true,
+    };
+    /* Le livreur ne choisit pas son statut : seule la toute première complétion
+       d'un profil « en attente » l'active. Un statut posé ensuite par le vendeur
+       ou l'admin (remis en attente, suspendu) n'est jamais annulé par le livreur. */
+    if (!actuel.profilComplete && actuel.statut === 'en_attente') {
+      miseAJour.statut = 'actif';
+    }
+
+    /* Mise à jour du profil Livreur (filtre sur l'état lu : pas de course avec un changement de statut) */
     const livreur = await Livreur.findOneAndUpdate(
-      { utilisateur: req.user._id },
-      {
-        telephone:    telephone.trim(),
-        typeVehicule,
-        numeroplaque: numeroplaque?.trim().toUpperCase() || null,
-        villeService:  villeService.trim(),
-        zonelivraison: zonelivraison.trim(),
-        statut:        'actif',
-        profilComplete: true,
-      },
-      {  returnDocument: "after", runValidators: true }
+      { _id: actuel._id, statut: actuel.statut },
+      miseAJour,
+      { returnDocument: 'after', runValidators: true }
     ).populate('utilisateur', 'fullName email phone').lean();
 
     if (!livreur) {
-      return res.status(404).json({ success: false, message: 'Profil livreur introuvable.' });
+      return res.status(409).json({ success: false, message: 'Votre profil a été modifié entre-temps. Réessayez.' });
     }
 
     /* Met à jour le téléphone sur l'utilisateur si vide */
     if (!req.user.phone) {
-      await User.findByIdAndUpdate(req.user._id, { phone: telephone.trim() });
+      await User.findByIdAndUpdate(req.user._id, { phone: telephone });
     }
 
     return res.status(200).json({

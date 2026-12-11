@@ -54,13 +54,18 @@ export function limiteurDebit({
       return res.status(429).json({ success: false, message });
     }
 
+    /* La tentative est comptée DÈS son arrivée : sinon des centaines de requêtes envoyées
+       en même temps passeraient toutes le contrôle avant que le premier échec soit compté. */
+    c.nombre += 1;
+
     if (compterEchecsSeulement) {
-      /* Le compteur n'augmente qu'une fois la réponse connue, et seulement en cas d'échec */
+      /* Réussite : on rend la tentative (seuls les échecs restent comptés). Une requête
+         interrompue sans réponse reste comptée, par prudence. On ne décrémente que si la
+         fenêtre n'a pas été renouvelée entre-temps (même entrée dans la Map). */
       res.on('finish', () => {
-        if (res.statusCode >= 400 && res.statusCode !== 429) lire(k, Date.now()).nombre += 1;
+        if (res.statusCode < 400 && compteurs.get(k) === c && c.nombre > 0) c.nombre -= 1;
       });
     } else {
-      c.nombre += 1;
       res.setHeader('RateLimit-Limit', String(max));
       res.setHeader('RateLimit-Remaining', String(Math.max(0, max - c.nombre)));
     }

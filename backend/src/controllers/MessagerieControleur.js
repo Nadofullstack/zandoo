@@ -9,6 +9,7 @@ import {
   ouvrirConversation,
   verifierParticipant,
   versConversationClient,
+  versMessageClient,
 } from '../services/messagerieService.js';
 
 /**
@@ -100,21 +101,57 @@ export const getMessages = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      data: { messages: messages.slice(0, limite).reverse(), aPlus },
+      data: { messages: messages.slice(0, limite).reverse().map(versMessageClient), aPlus },
     });
   } catch (erreur) {
     return gererErreur(res, erreur, 'getMessages');
   }
 };
 
-/* POST /conversations/:id/messages   { texte?, produitId? } */
+/** Champ texte facultatif : chaîne, ou absent. Tout autre type (tableau, objet) est refusé. */
+const champTexte = (valeur) => {
+  if (valeur === undefined || valeur === null) return '';
+  return typeof valeur === 'string' ? valeur : null;
+};
+
+/**
+ * Vérifie l'appartenance à la conversation AVANT de lire d'éventuels fichiers :
+ * un non-participant ne peut rien faire téléverser ni mettre en mémoire.
+ */
+export const exigerParticipant = async (req, res, next) => {
+  try {
+    await verifierParticipant(req.params.id, req.user._id);
+    return next();
+  } catch (erreur) {
+    return gererErreur(res, erreur, 'exigerParticipant');
+  }
+};
+
+/*
+ * POST /conversations/:id/messages
+ * JSON        { texte?, produitId?, sticker?, idClient? }
+ * multipart   mêmes champs + fichiers[] (photos / documents, 4 maximum)
+ */
 export const posterMessage = async (req, res) => {
   try {
+    const corps = req.body ?? {};
+    const texte = champTexte(corps.texte);
+    const produitId = champTexte(corps.produitId);
+    const sticker = champTexte(corps.sticker);
+    if (texte === null || produitId === null || sticker === null) {
+      return res.status(422).json({ success: false, message: 'Message invalide.' });
+    }
+    /* Identifiant généré par le navigateur pour relier l'aperçu optimiste au message enregistré */
+    const idClient = typeof corps.idClient === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(corps.idClient) ? corps.idClient : null;
+
     const resultat = await envoyerMessage({
       conversationId: req.params.id,
       auteurId:       req.user._id,
-      texte:          req.body?.texte ?? '',
-      produitId:      req.body?.produitId,
+      texte,
+      produitId:      produitId || undefined,
+      sticker:        sticker || null,
+      fichiers:       Array.isArray(req.files) ? req.files : [],
+      idClient,
     });
     return res.status(201).json({ success: true, data: resultat });
   } catch (erreur) {

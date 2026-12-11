@@ -38,9 +38,16 @@ import {
   getTableauDeBord,
   getStatistiquesVentes,
 } from '../../controllers/vendeur/VendeurTableauDeBordControleur.js';
+import {
+  getMonAbonnement,
+  demarrerPaiement as demarrerPaiementAbonnement,
+  verifierPaiement as verifierPaiementAbonnement,
+  modifierVisibiliteProduit,
+} from '../../controllers/vendeur/VendeurAbonnementControleur.js';
 import { getCategoriesPlates, creerCategorie } from '../../controllers/vendeur/VendeurCategorieControleur.js';
 import { protect, requireRole } from '../../middlewares/authentification.js';
-import { uploadPhotos as multerPhotos, uploadVideo as multerVideo } from '../../config/cloudinary.js';
+import { limiteurDebit } from '../../middlewares/limiteurDebit.js';
+import { recevoirPhotos, recevoirVideo } from '../../middlewares/televersement.js';
 import { uploadPhotos as uploadPhotosCtrl, uploadVideo as uploadVideoCtrl } from '../../controllers/admin/AdminCloudinaryControleur.js';
 import {
   validerFiltresCommandesVendeur,
@@ -91,6 +98,12 @@ routeur.put('/produits/:id',           ...auth, modifierProduit);
 routeur.delete('/produits/:id',        ...auth, supprimerProduit);
 routeur.patch('/produits/:id/stock',   ...auth, mettreAJourStock);
 routeur.patch('/produits/:id/statut',  ...auth, modifierStatutProduit);
+routeur.patch('/produits/:id/visibilite', ...auth, modifierVisibiliteProduit);
+
+/* Abonnement (formule, quota de produits, paiement FedaPay) */
+routeur.get('/abonnement',                                   ...auth, getMonAbonnement);
+routeur.post('/abonnement/paiement',                         ...auth, demarrerPaiementAbonnement);
+routeur.post('/abonnement/paiement/:transactionId/verifier', ...auth, verifierPaiementAbonnement);
 
 /* Commandes — statistiques doit être AVANT /:id pour éviter le conflit de route */
 routeur.get('/commandes/statistiques',
@@ -126,34 +139,17 @@ routeur.patch('/commandes/:id/annuler',
 routeur.get('/promotions',             ...auth, getMesPromotions);
 routeur.patch('/promotions/:produitId',...auth, gererPromotion);
 
-/* Upload photos */
-routeur.post(
-  '/upload/photos',
-  ...auth,
-  (req, res, next) => {
-    multerPhotos.array('photos', 10)(req, res, (err) => {
-      if (err) return res.status(400).json({ success: false, message: err.message });
-      next();
-    });
-  },
-  uploadPhotosCtrl
-);
-
-/* Upload vidéo */
-routeur.post(
-  '/upload/video',
-  ...auth,
-  (req, res, next) => {
-    multerVideo.single('video')(req, res, (err) => {
-      if (err) return res.status(400).json({ success: false, message: err.message });
-      next();
-    });
-  },
-  uploadVideoCtrl
-);
+/* Envoi de photos et vidéos (limité par vendeur : le stockage Cloudinary est payant) */
+routeur.post('/upload/photos', ...auth, ...recevoirPhotos, uploadPhotosCtrl);
+routeur.post('/upload/video',  ...auth, ...recevoirVideo,  uploadVideoCtrl);
 
 /* Catégories */
 routeur.get('/categories',  ...auth, getCategoriesPlates);
-routeur.post('/categories', ...auth, creerCategorie);
+/* Anti-spam : 10 nouvelles catégories par heure et par vendeur */
+const limiteCreationCategorie = limiteurDebit({
+  max: 10, fenetreMs: 60 * 60 * 1000, cle: (req) => `cat:${req.user._id}`,
+  message: 'Vous avez créé beaucoup de catégories. Réessayez plus tard.',
+});
+routeur.post('/categories', ...auth, limiteCreationCategorie, creerCategorie);
 
 export default routeur;

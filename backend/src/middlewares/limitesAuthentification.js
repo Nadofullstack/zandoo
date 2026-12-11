@@ -1,19 +1,31 @@
 import { limiteurDebit } from './limiteurDebit.js';
+import { formeCanoniqueGmail } from '../utils/email.js';
+
+/**
+ * Clé de comptage d'une adresse : toutes les variantes Gmail d'une même boîte
+ * (points, « +alias », googlemail.com) partagent un seul compteur, sinon un attaquant
+ * obtiendrait 5 nouveaux essais par variante sur le même compte.
+ */
+const cleAdresse = (valeur) => {
+  const email = String(valeur ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  if (!email) return '';
+  return formeCanoniqueGmail(email) ?? email;
+};
 
 /**
  * Limites appliquées aux routes d'authentification.
  *
  * Deux niveaux pour la connexion :
  *  - par adresse IP : freine les attaques massives depuis une même machine ;
- *  - par compte (e-mail / téléphone visé) : verrouille temporairement un compte
+ *  - par compte (e-mail visé) : verrouille temporairement un compte
  *    après plusieurs mots de passe erronés, même si l'attaquant change d'IP.
  */
 
 const MINUTE = 60 * 1000;
 
-/** Identifiant de compte normalisé (e-mail en minuscules, téléphone sans espaces) */
+/** Identifiant de compte normalisé (e-mail en minuscules, sans espaces) */
 const identifiantCompte = (req) => {
-  const id = String(req.body?.identifier ?? '').trim().toLowerCase().replace(/\s+/g, '');
+  const id = cleAdresse(req.body?.identifier);
   return id ? `compte:${id}` : null;
 };
 
@@ -53,7 +65,7 @@ export const limiteActivation = limiteurDebit({
 /* ── Sécurité du compte ───────────────────────────────────────────────────── */
 
 const adresseVisee = (req) => {
-  const email = String(req.body?.email ?? '').trim().toLowerCase();
+  const email = cleAdresse(req.body?.email);
   return email ? `oubli:${email}` : null;
 };
 

@@ -1,9 +1,8 @@
 import { MotionConfig } from 'framer-motion';
 import AcheteurLayout from '../../components/acheteur/layout/AcheteurLayout';
 import SectionHero from '../../components/acheteur/accueil/SectionHero';
-import CarrouselPublicitaire from '../../components/acheteur/accueil/CarrouselPublicitaire';
+import VitrineSplit from '../../components/acheteur/accueil/VitrineSplit';
 import SectionPromotions from '../../components/acheteur/accueil/SectionPromotions';
-import BannieresPublicitaires from '../../components/acheteur/accueil/BannieresPublicitaires';
 import MenuCategories from '../../components/acheteur/categories/MenuCategories';
 import BandeauCategories from '../../components/acheteur/categories/BandeauCategories';
 import SectionProduitsMis from '../../components/acheteur/accueil/SectionProduitsMis';
@@ -17,17 +16,16 @@ import { useCategories } from '../../context/CategoriesContext';
 /**
  * Page d'accueil acheteur.
  *
- *  1. Campagnes à la une (carrousel) — ou le héro de marque s'il n'y en a aucune
+ *  1. Vitrine « split » : carrousel défilant + encarts à droite — ou le héro de marque sans campagne
  *  2. Promotions du moment
  *  3. Catégories (menu + panneau complet) + nouveautés
- *  4. Bannières partenaires
- *  5. Devenir vendeur · Valeurs de la marque
+ *  4. Devenir vendeur · Valeurs de la marque
  *
  * <MotionConfig reducedMotion="user"> : les animations de mouvement sont
  * neutralisées si l'utilisateur a activé « réduire les animations ».
  */
 export default function AccueilPage() {
-  const { nouveautes, publicites, promotions, chargement } = useAccueil();
+  const { nouveautes, bestSellers, publicites, promotions, chargement } = useAccueil();
   const { marquerVue, marquerClic } = useSuiviPublicites();
   /* Catégories + panneau « Toutes les catégories » (partagé avec la barre de navigation) */
   const vitrine = useCategories(true);
@@ -39,12 +37,24 @@ export default function AccueilPage() {
         {/* 1 — À la une */}
         {chargement ? (
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-10 pt-4 sm:pt-6" aria-busy="true" aria-label="Chargement des offres">
-            <div className="h-[200px] min-[420px]:h-[230px] sm:h-[300px] lg:h-[360px] xl:h-[400px] rounded-2xl sm:rounded-3xl bg-[#011023] relative overflow-hidden">
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent animate-pulse" />
+            <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_340px] lg:h-[380px] xl:h-[420px]">
+              <div className="h-[200px] min-[420px]:h-[230px] sm:h-[300px] lg:h-full rounded-2xl sm:rounded-3xl bg-[#011023] relative overflow-hidden">
+                <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/[0.04] to-transparent animate-pulse" />
+              </div>
+              <div className="grid grid-cols-2 lg:grid-cols-1 lg:grid-rows-2 gap-3 sm:gap-4 h-[150px] min-[420px]:h-[170px] sm:h-[200px] lg:h-full">
+                <div className="rounded-2xl sm:rounded-3xl bg-gray-100 animate-pulse" />
+                <div className="rounded-2xl sm:rounded-3xl bg-gray-100 animate-pulse" />
+              </div>
             </div>
           </div>
-        ) : publicites.haut.length > 0 ? (
-          <CarrouselPublicitaire publicites={publicites.haut} onVue={marquerVue} onClic={marquerClic} />
+        ) : publicites.haut.length + publicites.milieu.length > 0 ? (
+          <VitrineSplit
+            carrousel={publicites.haut}
+            encarts={publicites.milieu}
+            promotion={promotions[0]}
+            onVue={marquerVue}
+            onClic={marquerClic}
+          />
         ) : (
           <SectionHero />
         )}
@@ -79,6 +89,7 @@ export default function AccueilPage() {
                   titre="Nouveautés"
                   sousTitre="Arrivages récents"
                   produits={nouveautes}
+                  populaires={bestSellers}
                   chargement={chargement}
                   lienVoirPlus="/catalogue?tri=recent"
                   mode="inline"
@@ -88,12 +99,7 @@ export default function AccueilPage() {
           </div>
         </div>
 
-        {/* 4 — Bannières partenaires */}
-        {publicites.milieu.length > 0 && (
-          <BannieresPublicitaires publicites={publicites.milieu} onVue={marquerVue} onClic={marquerClic} />
-        )}
-
-        {/* 5 — Devenir vendeur · Valeurs */}
+        {/* 4 — Devenir vendeur · Valeurs */}
         <Apparition><SectionBanniereVendeur /></Apparition>
         <Apparition><SectionValeursMarque /></Apparition>
       </AcheteurLayout>

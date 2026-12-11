@@ -25,8 +25,38 @@ export async function getMessages(id: string, avant?: string) {
   return data.data as { messages: Message[]; aPlus: boolean };
 }
 
-export async function envoyerMessage(id: string, contenu: { texte?: string; produitId?: string }) {
-  const { data } = await api.post(`/messagerie/conversations/${id}/messages`, contenu);
+export interface ContenuMessage {
+  texte?: string;
+  produitId?: string;
+  sticker?: string;
+  fichiers?: File[];
+  /** Identifiant local, renvoyé par le serveur pour remplacer l'aperçu optimiste */
+  idClient?: string;
+}
+
+/**
+ * Envoie un message. Avec des fichiers : envoi multipart, avec suivi de progression.
+ * Sans fichier : simple JSON.
+ */
+export async function envoyerMessage(id: string, contenu: ContenuMessage, onProgression?: (fraction: number) => void) {
+  const url = `/messagerie/conversations/${id}/messages`;
+  const { fichiers = [], ...champs } = contenu;
+
+  if (fichiers.length === 0) {
+    const { data } = await api.post(url, champs);
+    return data.data as { message: Message; conversation: Conversation };
+  }
+
+  const formulaire = new FormData();
+  for (const [cle, valeur] of Object.entries(champs)) {
+    if (typeof valeur === 'string' && valeur) formulaire.append(cle, valeur);
+  }
+  fichiers.forEach((f) => formulaire.append('fichiers', f, f.name));
+
+  const { data } = await api.post(url, formulaire, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress: (e) => { if (e.total) onProgression?.(e.loaded / e.total); },
+  });
   return data.data as { message: Message; conversation: Conversation };
 }
 

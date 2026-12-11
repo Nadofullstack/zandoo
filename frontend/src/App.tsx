@@ -23,6 +23,8 @@ import BoutiquesPage from './pages/acheteur/BoutiquesPage';
 import DetailBoutiquePage from './pages/acheteur/DetailBoutiquePage';
 import PageContenuPage from './pages/acheteur/PageContenuPage';
 import ContactPage from './pages/acheteur/ContactPage';
+import BlogPage from './pages/acheteur/BlogPage';
+import ArticleBlogPage from './pages/acheteur/ArticleBlogPage';
 import MessagesPage from './pages/acheteur/MessagesPage';
 import ParametresComptePage from './pages/acheteur/ParametresComptePage';
 import ModerationAvisAdmin from './pages/admin/avis/ModerationAvisAdmin';
@@ -59,6 +61,9 @@ import ProfilLivreurPage from './pages/livreur/ProfilLivreurPage';
 import GardeRouteAdmin from './components/admin/layout/GardeRouteAdmin';
 import GardeLivreur from './components/admin/livreurs/GardeLivreur';
 import GardeVendeur from './components/vendeur/GardeVendeur';
+import EcranBienvenue from './components/pwa/EcranBienvenue';
+import GardeHorsLigne from './components/pwa/GardeHorsLigne';
+import BanniereMiseAJour from './components/pwa/BanniereMiseAJour';
 import ActivationPage from './pages/livreur/ActivationPage';
 import ChangerMotDePassePage from './pages/livreur/ChangerMotDePassePage';
 import CompleterProfilPage from './pages/livreur/CompleterProfilPage';
@@ -68,6 +73,8 @@ import BoutiquePage from './pages/vendeur/BoutiquePage';
 import MesProduitsPage from './pages/vendeur/MesProduitsPage';
 import MesCommandesPage from './pages/vendeur/MesCommandesPage';
 import PromotionsPage from './pages/vendeur/PromotionsPage';
+import AbonnementPage from './pages/vendeur/AbonnementPage';
+import AbonnementRetourPage from './pages/vendeur/AbonnementRetourPage';
 import LivraisonPage from './pages/vendeur/LivraisonPage';
 import AvisClientsPage from './pages/vendeur/AvisClientsPage';
 import MesLivreursPage from './pages/vendeur/livreur/MesLivreursPage';
@@ -93,6 +100,10 @@ export default function App() {
   return (
     <BrowserRouter>
       <NavigationInjector />
+      {/* Application installable : accueil 1re visite, hors connexion, mises à jour */}
+      <EcranBienvenue />
+      <GardeHorsLigne />
+      <BanniereMiseAJour />
       <PanierProvider>
       <FavorisProvider>
       <TempsReelProvider>
@@ -109,6 +120,8 @@ export default function App() {
 
         {/* ── Contenus et informations ───────────────────────────────────── */}
         <Route path="/contact"                      element={<ContactPage />} />
+        <Route path="/blog"                         element={<BlogPage />} />
+        <Route path="/blog/:slug"                   element={<ArticleBlogPage />} />
         <Route path="/pages/:slug"                  element={<PageContenuPage />} />
         <Route path="/a-propos"                     element={<PageContenuPage slugFixe="a-propos" />} />
         <Route path="/cgu"                          element={<PageContenuPage slugFixe="cgu" />} />
@@ -143,6 +156,8 @@ export default function App() {
         <Route path="/vendeur/produits"         element={<GardeVendeur><MesProduitsPage /></GardeVendeur>} />
         <Route path="/vendeur/commandes"        element={<GardeVendeur><MesCommandesPage /></GardeVendeur>} />
         <Route path="/vendeur/promotions"       element={<GardeVendeur><PromotionsPage /></GardeVendeur>} />
+        <Route path="/vendeur/abonnement"        element={<GardeVendeur><AbonnementPage /></GardeVendeur>} />
+        <Route path="/vendeur/abonnement/retour" element={<GardeVendeur><AbonnementRetourPage /></GardeVendeur>} />
         <Route path="/vendeur/livraison"        element={<GardeVendeur><LivraisonPage /></GardeVendeur>} />
         <Route path="/vendeur/avis"             element={<GardeVendeur><AvisClientsPage /></GardeVendeur>} />
         <Route path="/vendeur/messages"         element={<GardeVendeur><MessagesVendeurPage /></GardeVendeur>} />
@@ -204,8 +219,9 @@ export default function App() {
 
         {/* Contenu — Blog */}
         <Route path="/admin/articles"         element={<GardeRouteAdmin><ListeArticlesAdmin /></GardeRouteAdmin>} />
-        <Route path="/admin/articles/nouveau" element={<GardeRouteAdmin><EditeurArticleAdmin /></GardeRouteAdmin>} />
-        <Route path="/admin/articles/:id"     element={<GardeRouteAdmin><EditeurArticleAdmin /></GardeRouteAdmin>} />
+        {/* Anciennes adresses de l'éditeur : la rédaction se fait désormais dans une fenêtre */}
+        <Route path="/admin/articles/nouveau" element={<EditeurArticleAdmin />} />
+        <Route path="/admin/articles/:id"     element={<EditeurArticleAdmin />} />
 
         {/* ── Défaut ─────────────────────────────────────────────────────── */}
         <Route path="*" element={<Navigate to="/" replace />} />

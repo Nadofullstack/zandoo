@@ -1,4 +1,4 @@
-import Produit, { estSuspendu } from '../models/Produit.js';
+import Produit, { estRetireDuPublic } from '../models/Produit.js';
 import { filtreProduitsPublics } from './vendeursActifsService.js';
 import Publicite from '../models/Publicite.js';
 
@@ -61,7 +61,7 @@ export async function getPublicitesAccueil() {
     .select('type emplacement imageUrl lienCible texteAlt accroche description libelleBouton produit vendeur ordre')
     .populate({
       path: 'produit',
-      select: 'nom slug photoCouverture prix prixPromotionnel statut moderation vendeur',
+      select: 'nom slug photoCouverture prix prixPromotionnel statut moderation masque vendeur',
       populate: { path: 'vendeur', select: 'statut' },
     })
     .populate('vendeur', 'nomEntreprise slug logo banniere statut')
@@ -73,7 +73,7 @@ export async function getPublicitesAccueil() {
   const produitDiffusable = (produit) =>
     !!produit
     && produit.statut !== 'en_rupture'
-    && !estSuspendu(produit)
+    && !estRetireDuPublic(produit)
     && produit.vendeur?.statut === 'approuve';
 
   const publiques = pubs
@@ -83,9 +83,12 @@ export async function getPublicitesAccueil() {
     .map(versPublicitePublique)
     .filter((p) => p.imageUrl);
 
+  /* Haut de l'accueil en « split » :
+     haut   → grand carrousel défilant (gauche)
+     milieu → encarts empilés à droite du carrousel */
   return {
-    haut:   publiques.filter((p) => p.emplacement === 'accueil_haut').slice(0, 6),
-    milieu: publiques.filter((p) => p.emplacement === 'accueil_milieu').slice(0, 3),
+    haut:   publiques.filter((p) => p.emplacement === 'accueil_haut').slice(0, 8),
+    milieu: publiques.filter((p) => p.emplacement === 'accueil_milieu').slice(0, 4),
   };
 }
 

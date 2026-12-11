@@ -53,7 +53,7 @@ export default function DispositionAdmin({ children }: DispositionAdminProps) {
 
         {/* Contenu — padding-top sur mobile pour compenser la navbar fixe */}
         <main className="flex-1 overflow-auto pt-16 lg:pt-0">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 xl:px-8 py-6 lg:py-8">
             {children}
           </div>
         </main>

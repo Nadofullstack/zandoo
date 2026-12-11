@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { supprimerSession } from './auth/authService';
 import { NavigationService } from './navigationService';
+import { estHorsLigne } from '../pwa/quotaHorsLigne';
 
 /**
  * Instance axios partagée par tous les services.
@@ -12,6 +13,16 @@ const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL as string,
   withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
+});
+
+/* Hors connexion : l'appli reste en consultation seule (lectures servies par le cache).
+ * Toute écriture (commande, paiement, message, formulaire) échoue tout de suite avec un message clair. */
+api.interceptors.request.use((config) => {
+  const methode = (config.method ?? 'get').toLowerCase();
+  if (methode !== 'get' && methode !== 'head' && estHorsLigne()) {
+    return Promise.reject(new Error('Connexion internet requise pour cette action.'));
+  }
+  return config;
 });
 
 /* Intercepteur de réponse

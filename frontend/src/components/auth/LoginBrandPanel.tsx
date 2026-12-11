@@ -38,11 +38,11 @@ export default function LoginBrandPanel() {
         </div>
 
         {/* Accroche principale et preuve sociale */}
-        <div className="max-w-sl">
+        <div className="max-w-sm">
           <h1 className="text-3xl font-extrabold mb-2 leading-snug tracking-tight">
             Connectez votre business <span className="text-accent">au marché global.</span>
           </h1>
-          <p className="text-sl opacity-90 leading-relaxed mb-3">
+          <p className="text-sm opacity-90 leading-relaxed mb-3">
             La plateforme de référence pour le commerce moderne en Afrique de l'Ouest.
             Gérez vos stocks, vos ventes et vos clients en toute simplicité.
           </p>

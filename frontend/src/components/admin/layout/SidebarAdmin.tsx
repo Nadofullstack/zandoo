@@ -5,6 +5,7 @@ import {
   Star, Settings,
 } from 'lucide-react';
 import logo from '../../../assets/logo.jpg';
+import BoutonInstallerApp from '../../pwa/BoutonInstallerApp';
 import { lireSession, logoutUser, supprimerSession } from '../../../services/auth/authService';
 
 interface LienNav {
@@ -125,6 +126,8 @@ export default function SidebarAdmin({ ouvert = false, fermer }: SidebarAdminPro
               </div>
             </div>
           )}
+
+          <BoutonInstallerApp />
 
           {/* Bouton déconnexion */}
           <button

@@ -64,7 +64,7 @@ export interface ReponseStatistiquesLivreurs {
 export interface ReponseCreationLivreur {
   success: boolean;
   message: string;
-  data: { livreur: { utilisateurId: string; nomComplet: string; email: string; lienActivation: string } };
+  data: { livreur: { utilisateurId: string; nomComplet: string; email: string } };
 }
 
 export interface ReponseVerificationToken {

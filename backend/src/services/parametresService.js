@@ -1,4 +1,6 @@
-import ParametresPlateforme from '../models/ParametresPlateforme.js';
+import ParametresPlateforme, {
+  FORMULE_GRATUITE, QUOTA_HORS_LIGNE_DEFAUT, QUOTA_HORS_LIGNE_MAX,
+} from '../models/ParametresPlateforme.js';
 import Vendeur from '../models/Vendeur.js';
 import {
   DEVISES, PAYS, TAUX_COMMISSION_MAX, arrondirMontant,
@@ -51,7 +53,72 @@ export async function getParametresPublics() {
   };
 }
 
+/** Fuseau de référence pour « aujourd'hui » (Bénin, UTC+1) */
+const FUSEAU_PLATEFORME = 'Africa/Porto-Novo';
+
+/** Date du jour côté serveur, AAAA-MM-JJ dans le fuseau de la plateforme */
+export function jourPlateforme(date = new Date()) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: FUSEAU_PLATEFORME, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+}
+
+/**
+ * Configuration du mode hors ligne de l'application installée.
+ * `jour` vient du serveur : c'est lui qui déclenche la recharge quotidienne du quota
+ * (l'horloge du téléphone, modifiable, n'est jamais prise comme référence).
+ */
+export async function getConfigHorsLigne() {
+  const p = await getParametres();
+  return {
+    quotaMinutes: p.horsLigne?.quotaMinutesParJour ?? QUOTA_HORS_LIGNE_DEFAUT,
+    jour: jourPlateforme(),
+  };
+}
+
 export class ErreurParametres extends Error {}
+
+/**
+ * Valide la liste complète des formules d'abonnement envoyée par l'administration.
+ * La formule gratuite est obligatoire ; une formule ayant des abonnés en cours ne peut pas
+ * être supprimée (seulement retirée de la vente avec `actif: false`).
+ */
+async function validerFormules(brut, anciennes) {
+  if (!Array.isArray(brut) || !brut.length || brut.length > 10) throw new ErreurParametres('Entre 1 et 10 formules.');
+  const codes = new Set();
+  const formules = brut.map((f, i) => {
+    const code = String(f?.code ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,30}$/.test(code)) throw new ErreurParametres(`Formule n°${i + 1} : code invalide (lettres minuscules, chiffres, tirets).`);
+    if (codes.has(code)) throw new ErreurParametres(`Code de formule en double : ${code}.`);
+    codes.add(code);
+
+    const nom = String(f?.nom ?? '').trim();
+    if (!nom || nom.length > 40) throw new ErreurParametres(`Formule « ${code} » : nom requis (40 caractères maximum).`);
+    const prix = Number(f?.prixMensuel);
+    if (!Number.isInteger(prix) || prix < 0 || prix > 10_000_000) throw new ErreurParametres(`Formule « ${nom} » : prix mensuel invalide (nombre entier).`);
+    let limite = null;
+    if (f?.limiteProduits !== null && f?.limiteProduits !== undefined && f?.limiteProduits !== '') {
+      limite = Number(f.limiteProduits);
+      if (!Number.isInteger(limite) || limite < 1 || limite > 100_000) throw new ErreurParametres(`Formule « ${nom} » : limite de produits invalide (vide = illimité).`);
+    }
+    const gratuite = code === FORMULE_GRATUITE;
+    if (gratuite && prix !== 0) throw new ErreurParametres('La formule gratuite doit rester à 0.');
+    if (!gratuite && prix === 0) throw new ErreurParametres(`Formule « ${nom} » : une formule payante doit avoir un prix.`);
+    return {
+      code, nom,
+      description: String(f?.description ?? '').trim().slice(0, 200),
+      prixMensuel: prix,
+      limiteProduits: limite,
+      actif: gratuite ? true : f?.actif !== false,
+    };
+  });
+  if (!codes.has(FORMULE_GRATUITE)) throw new ErreurParametres('La formule gratuite ne peut pas être supprimée.');
+
+  const supprimees = (anciennes ?? []).map((f) => f.code).filter((c) => !codes.has(c));
+  if (supprimees.length) {
+    const nb = await Vendeur.countDocuments({ 'abonnement.formule': { $in: supprimees } });
+    if (nb > 0) throw new ErreurParametres(`${nb} boutique(s) ont encore cette formule : désactivez-la plutôt que de la supprimer.`);
+  }
+  return formules;
+}
 
 /**
  * Applique une modification partielle validée par liste blanche.
@@ -101,7 +168,13 @@ export async function modifierParametres(saisie, auteurId) {
         throw new ErreurParametres('Paiement en ligne : renseignez d\'abord FEDAPAY_SECRET_KEY dans la configuration du serveur.');
       }
       if (v && module === 'abonnementVendeur') {
-        throw new ErreurParametres('L\'abonnement vendeur n\'est pas encore disponible dans cette version.');
+        if (!fedapayConfigure()) {
+          throw new ErreurParametres('Abonnement vendeur : renseignez d\'abord FEDAPAY_SECRET_KEY (les formules se paient en ligne).');
+        }
+        const formules = saisie.abonnement?.formules ?? doc.abonnement?.formules ?? [];
+        if (!formules.some((f) => f.code !== FORMULE_GRATUITE && f.actif !== false && Number(f.prixMensuel) > 0)) {
+          throw new ErreurParametres('Abonnement vendeur : proposez au moins une formule payante active.');
+        }
       }
       if (doc.modules[module] !== v) resume.push(`${module} ${v ? 'activé' : 'désactivé'}`);
       doc.modules[module] = v;
@@ -122,6 +195,31 @@ export async function modifierParametres(saisie, auteurId) {
       doc.commission.minimum = arrondirMontant(m, doc.devisePrincipale);
       resume.push(`minimum ${doc.commission.minimum}`);
     }
+  }
+
+  if (saisie.abonnement !== undefined) {
+    if (typeof saisie.abonnement !== 'object' || saisie.abonnement === null) throw new ErreurParametres('Abonnement invalide.');
+    const { formules, delaiGraceJours } = saisie.abonnement;
+    if (formules !== undefined) {
+      doc.abonnement.formules = await validerFormules(formules, doc.abonnement?.formules);
+      resume.push(`formules : ${doc.abonnement.formules.map((f) => `${f.nom} ${f.prixMensuel}`).join(', ')}`);
+    }
+    if (delaiGraceJours !== undefined) {
+      const j = Number(delaiGraceJours);
+      if (!Number.isInteger(j) || j < 0 || j > 30) throw new ErreurParametres('Délai de grâce invalide (0 à 30 jours).');
+      doc.abonnement.delaiGraceJours = j;
+      resume.push(`grâce ${j} j`);
+    }
+  }
+
+  if (saisie.horsLigne !== undefined) {
+    const q = Number(saisie.horsLigne?.quotaMinutesParJour);
+    if (!Number.isInteger(q) || q < 0 || q > QUOTA_HORS_LIGNE_MAX) {
+      throw new ErreurParametres(`Quota hors ligne invalide (0 à ${QUOTA_HORS_LIGNE_MAX} minutes, nombre entier).`);
+    }
+    if (!doc.horsLigne) doc.horsLigne = {};
+    doc.horsLigne.quotaMinutesParJour = q;
+    resume.push(`hors ligne ${q} min/jour`);
   }
 
   if (!resume.length) throw new ErreurParametres('Aucune modification.');

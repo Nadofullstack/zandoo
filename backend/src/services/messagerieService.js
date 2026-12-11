@@ -6,6 +6,15 @@ import Vendeur from '../models/Vendeur.js';
 import { emettreA } from '../realtime/socket.js';
 import { nomPublic } from './avisService.js';
 import { notifierNouveauMessage, marquerLuesParCle } from './notificationService.js';
+import {
+  MAX_PIECES_PAR_MESSAGE,
+  LIBELLE_FORMATS,
+  identifierPiece,
+  enregistrerPiece,
+  supprimerPieces,
+  versPieceClient,
+} from './piecesJointesService.js';
+import { STICKERS, estStickerValide } from '../utils/stickers.js';
 
 /**
  * Logique métier de la messagerie acheteur ⇄ boutique.
@@ -33,6 +42,40 @@ const instantaneProduit = (p) => ({
   prix:             p.prix,
   prixPromotionnel: p.prixPromotionnel ?? null,
 });
+
+/**
+ * Forme renvoyée au client pour un message : les pièces jointes reçoivent des URL
+ * signées (jamais l'identifiant de stockage). À utiliser pour TOUT message sortant.
+ */
+export function versMessageClient(m) {
+  const brut = typeof m.toObject === 'function' ? m.toObject() : m;
+  return {
+    _id:          brut._id,
+    conversation: brut.conversation,
+    auteur:       brut.auteur,
+    roleAuteur:   brut.roleAuteur,
+    texte:        brut.texte ?? '',
+    produit:      brut.produit ?? null,
+    pieces:       (brut.pieces ?? []).map(versPieceClient),
+    sticker:      brut.sticker ?? null,
+    luAt:         brut.luAt ?? null,
+    createdAt:    brut.createdAt,
+  };
+}
+
+/** Aperçu court d'un message (liste des conversations, notifications) */
+function apercuMessage({ texte, pieces, sticker }) {
+  if (sticker) return `Sticker « ${STICKERS[sticker]} »`;
+  if (!pieces.length) return texte;
+  const photos = pieces.filter((p) => p.genre === 'image').length;
+  const documents = pieces.length - photos;
+  const libelle = documents === 0
+    ? (photos > 1 ? `📷 ${photos} photos` : '📷 Photo')
+    : photos === 0
+      ? (documents > 1 ? `📎 ${documents} documents` : `📎 ${pieces[0].nom}`)
+      : `📎 ${pieces.length} fichiers`;
+  return texte ? `${libelle.split(' ')[0]} ${texte}` : libelle;
+}
 
 /**
  * Forme renvoyée au client pour une conversation, du point de vue de `userId`.
@@ -120,11 +163,32 @@ export async function verifierParticipant(conversationId, userId) {
  * Envoie un message : enregistrement, mise à jour de la conversation,
  * diffusion en temps réel aux deux participants (multi-onglets compris).
  */
-export async function envoyerMessage({ conversationId, auteurId, texte = '', produitId }) {
+export async function envoyerMessage({ conversationId, auteurId, texte = '', produitId, sticker = null, fichiers = [], idClient = null }) {
   const { conversation, role } = await verifierParticipant(conversationId, auteurId);
 
   const contenu = String(texte).trim();
   if (contenu.length > LONGUEUR_MAX_MESSAGE) throw new ErreurMessagerie(`Message trop long (${LONGUEUR_MAX_MESSAGE} caractères maximum).`);
+
+  /* Sticker : identifiant du catalogue uniquement, et toujours envoyé seul */
+  if (sticker !== null && sticker !== undefined && sticker !== '') {
+    if (!estStickerValide(sticker)) throw new ErreurMessagerie('Sticker inconnu.');
+    if (contenu || produitId || fichiers.length) throw new ErreurMessagerie('Un sticker s\'envoie seul.');
+  } else {
+    sticker = null;
+  }
+
+  if (fichiers.length > MAX_PIECES_PAR_MESSAGE) throw new ErreurMessagerie(`${MAX_PIECES_PAR_MESSAGE} fichiers maximum par message.`);
+
+  /* Contrôle du contenu réel de CHAQUE fichier avant tout envoi vers le stockage */
+  const aEnvoyer = fichiers.map((fichier) => {
+    const type = identifierPiece(fichier);
+    const nomAffiche = String(fichier.originalname ?? 'fichier').slice(0, 60);
+    if (!type) throw new ErreurMessagerie(`« ${nomAffiche} » n'est pas un fichier valide. Envoyez des ${LIBELLE_FORMATS}.`, 415);
+    if (fichier.size > type.max) {
+      throw new ErreurMessagerie(`« ${nomAffiche} » est trop volumineux (${Math.round(type.max / 1024 / 1024)} Mo maximum).`, 413);
+    }
+    return { fichier, type };
+  });
 
   let produit = null;
   if (produitId) {
@@ -135,34 +199,54 @@ export async function envoyerMessage({ conversationId, auteurId, texte = '', pro
     produit = instantaneProduit(p);
   }
 
-  if (!contenu && !produit) throw new ErreurMessagerie('Le message est vide.');
+  if (!contenu && !produit && !sticker && !aEnvoyer.length) throw new ErreurMessagerie('Le message est vide.');
 
-  const message = await Message.create({
-    conversation: conversation._id,
-    auteur:       auteurId,
-    roleAuteur:   role,
-    texte:        contenu,
-    produit,
-  });
+  /* Envoi des pièces ; en cas d'échec, rien ne reste stocké */
+  const resultats = await Promise.allSettled(aEnvoyer.map(({ fichier, type }) => enregistrerPiece(fichier, type)));
+  const pieces = resultats.filter((r) => r.status === 'fulfilled').map((r) => r.value);
+  if (pieces.length !== resultats.length) {
+    await supprimerPieces(pieces);
+    console.error('Envoi de pièce jointe:', resultats.find((r) => r.status === 'rejected')?.reason);
+    throw new ErreurMessagerie("L'envoi des fichiers a échoué. Réessayez dans un instant.", 502);
+  }
 
+  let message;
+  try {
+    message = await Message.create({
+      conversation: conversation._id,
+      auteur:       auteurId,
+      roleAuteur:   role,
+      texte:        contenu,
+      produit,
+      pieces,
+      sticker,
+    });
+  } catch (erreur) {
+    await supprimerPieces(pieces);
+    throw erreur;
+  }
+
+  const apercu = apercuMessage({ texte: contenu, pieces, sticker });
   const champNonLus = role === 'acheteur' ? 'nonLusVendeur' : 'nonLusAcheteur';
   await Conversation.updateOne(
     { _id: conversation._id },
     {
       $set: {
-        dernierMessage: { texte: contenu.slice(0, 140), auteur: auteurId, aProduit: !!produit, envoyeAt: message.createdAt },
+        dernierMessage: { texte: apercu.slice(0, 140), auteur: auteurId, aProduit: !!produit, envoyeAt: message.createdAt },
         ...(produit ? { produit: produit._id } : {}),
       },
       $inc: { [champNonLus]: 1 },
     },
   );
 
-  /* Diffusion : chaque participant reçoit la conversation mise à jour de SON point de vue */
+  /* Diffusion : chaque participant reçoit la conversation mise à jour de SON point de vue.
+     `idClient` (auteur seulement) permet à ses onglets de remplacer l'aperçu optimiste. */
   const misAJour = await chargerConversation(conversation._id);
-  const charge = message.toObject();
+  const charge = versMessageClient(message);
   for (const participant of [conversation.acheteur, conversation.vendeurUtilisateur]) {
+    const estAuteur = String(participant) === String(auteurId);
     emettreA(participant, 'message:nouveau', {
-      message: charge,
+      message: estAuteur && idClient ? { ...charge, idClient } : charge,
       conversation: versConversationClient(misAJour, participant),
     });
   }
@@ -174,13 +258,13 @@ export async function envoyerMessage({ conversationId, auteurId, texte = '', pro
     conversationId: String(conversation._id),
     role:           roleDestinataire,
     nomExpediteur:  role === 'acheteur' ? nomPublic(misAJour?.acheteur?.fullName) : (misAJour?.vendeur?.nomEntreprise ?? 'La boutique'),
-    texte:          contenu,
+    texte:          apercu,
     aProduit:       !!produit,
     /* Valeur lue AVANT l'incrément : 0 = c'est le premier message non lu */
     premierNonLu:   (conversation[champNonLus] ?? 0) === 0,
   });
 
-  return { message: charge, conversation: versConversationClient(misAJour, auteurId) };
+  return { message: idClient ? { ...charge, idClient } : charge, conversation: versConversationClient(misAJour, auteurId) };
 }
 
 /** Marque comme lus les messages reçus par `userId` et prévient l'autre participant. */

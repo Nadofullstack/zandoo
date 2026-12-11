@@ -8,6 +8,7 @@ const LIENS_DECOUVRIR = [
   { libelle: 'Catalogue',       href: '/catalogue' },
   { libelle: 'Boutiques',       href: '/boutiques' },
   { libelle: 'Promotions',      href: '/promotions' },
+  { libelle: 'Blog',            href: '/blog' },
   { libelle: 'Devenir vendeur', href: '/devenir-vendeur' },
 ];
 

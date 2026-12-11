@@ -141,7 +141,7 @@ export function useCheckout({ ouvert, nomParDefaut = '', telephoneParDefaut = ''
   /* ── Validation finale ──────────────────────────────────────────────────── */
   /** true = commande passée ; string = adresse où rediriger (page de paiement) ; false = échec */
   const confirmer = async (): Promise<boolean | string> => {
-    if (!choixAdresse || !paiement.methode) return;
+    if (!choixAdresse || !paiement.methode) return false;
     setEnvoi(true);
     setErreur(null);
     try {

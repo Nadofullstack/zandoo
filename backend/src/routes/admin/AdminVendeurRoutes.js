@@ -6,7 +6,7 @@ import {
   modifierStatutVendeur,
   modifierNotesAdmin,
 } from '../../controllers/admin/AdminVendeurControleur.js';
-import { modifierCommissionVendeur } from '../../controllers/admin/AdminParametresControleur.js';
+import { modifierCommissionVendeur, attribuerAbonnementVendeur } from '../../controllers/admin/AdminParametresControleur.js';
 import { protect, requireRole } from '../../middlewares/authentification.js';
 
 const routeur = Router();
@@ -31,5 +31,7 @@ routeur.patch('/:id/notes', modifierNotesAdmin);
 
 /* PATCH /api/admin/vendeurs/:id/commission — taux propre (V2) ; null = taux par défaut */
 routeur.patch('/:id/commission', modifierCommissionVendeur);
+/* PUT /api/admin/vendeurs/:id/abonnement — attribuer une formule (paiement hors ligne, geste commercial) */
+routeur.put('/:id/abonnement', attribuerAbonnementVendeur);
 
 export default routeur;

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { CODES_DEVISES, DEVISE_DEFAUT } from '../config/referentiel.js';
+import { validateurUrlMedia, validateurListeUrlsMedia } from '../utils/urlsMedias.js';
 
 /**
  * Modèle Produit — catalogue complet avec variantes, médias et attributs dynamiques.
@@ -129,26 +130,37 @@ const produitSchema = new mongoose.Schema(
       type: String,
       default: null,
       trim: true,
+      validate: validateurUrlMedia,
     },
 
     /* Variantes photos : [{ photos: ["url1","url2"] }] */
-    variantesPhotos: [
-      {
-        photos: {
-          type: [String],
-          validate: {
-            validator: (arr) => arr.length <= 10,
-            message: 'Maximum 10 photos par variante photo',
+    variantesPhotos: {
+      type: [
+        {
+          photos: {
+            type: [String],
+            validate: [
+              {
+                validator: (arr) => arr.length <= 10,
+                message: 'Maximum 10 photos par variante photo',
+              },
+              validateurListeUrlsMedia,
+            ],
+            default: [],
           },
-          default: [],
         },
+      ],
+      validate: {
+        validator: (arr) => arr.length <= 20,
+        message: 'Maximum 20 variantes photos',
       },
-    ],
+    },
 
     video: {
       type: String,
       default: null,
       trim: true,
+      validate: validateurUrlMedia,
     },
 
     /* ── Catégorie ──────────────────────────────────────────────────────── */
@@ -270,6 +282,15 @@ const produitSchema = new mongoose.Schema(
       modifieAt: { type: Date, default: null },
     },
 
+    /**
+     * Produit retiré du site public sans être supprimé (abonnement vendeur) :
+     *  - 'abonnement' : au-delà de la limite de la formule (posé à l'échéance, levé au renouvellement) ;
+     *  - 'vendeur'    : mis hors ligne volontairement par la boutique.
+     * Il reste visible et modifiable dans l'espace vendeur.
+     */
+    masque:       { type: Boolean, default: false },
+    masqueRaison: { type: String, enum: ['abonnement', 'vendeur', null], default: null },
+
     /* Avis clients — valeurs dénormalisées, maintenues par services/avisService.js */
     noteMoyenne: { type: Number, min: 0, max: 5, default: 0 },
     nombreAvis:  { type: Number, min: 0, default: 0 },
@@ -375,20 +396,25 @@ produitSchema.index({ vendeur: 1, statut: 1 });
 // produitSchema.index({ reference: 1 });
 
 produitSchema.index({ 'moderation.statut': 1 });
+produitSchema.index({ vendeur: 1, masque: 1, updatedAt: -1 });
 /* Catalogue public : produits d'un ensemble de boutiques, les plus récents d'abord */
 produitSchema.index({ vendeur: 1, createdAt: -1 });
 
 /**
- * Filtre des produits visibles par le public : en stock (ou stock faible) et non suspendus.
- * `$ne` inclut les produits créés avant le champ `moderation` (champ absent = actif).
+ * Filtre des produits visibles par le public : en stock (ou stock faible), non suspendus
+ * et non masqués. `$ne` inclut les produits créés avant ces champs (champ absent = visible).
  */
 export const FILTRE_PRODUIT_PUBLIC = Object.freeze({
   statut: { $in: ['en_stock', 'faible'] },
   'moderation.statut': { $ne: 'suspendu' },
+  masque: { $ne: true },
 });
 
 /** Produit suspendu par l'administration */
 export const estSuspendu = (produit) => produit?.moderation?.statut === 'suspendu';
+
+/** Produit hors ligne côté public : suspendu par l'administration ou masqué (abonnement, boutique) */
+export const estRetireDuPublic = (produit) => estSuspendu(produit) || produit?.masque === true;
 
 const Produit = mongoose.model('Produit', produitSchema);
 export default Produit;

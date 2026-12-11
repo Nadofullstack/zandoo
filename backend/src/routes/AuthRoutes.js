@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { register, login, logout, googleLogin, getMe, updateMe } from '../controllers/auth/AuthController.js';
 import validate from '../middlewares/validate.js';
-import { registerValidators, loginValidators } from '../validators/authValidators.js';
+import { registerValidators, loginValidators, updateMeValidators } from '../validators/authValidators.js';
 import { protect } from '../middlewares/authentification.js';
 import {
   limiteConnexionIp,
@@ -31,7 +31,7 @@ router.post('/login',    limiteConnexionIp, limiteConnexionCompte, loginValidato
 router.post('/logout',   logout);
 router.post('/google',   limiteGoogle, googleLogin);
 router.get('/me',        protect, getMe);
-router.put('/me',        protect, updateMe);
+router.put('/me',        protect, updateMeValidators, validate, updateMe);
 
 /* ── Sécurité du compte ───────────────────────────────────────────────────── */
 router.post('/mot-de-passe-oublie',          limiteOubliIp, limiteOubliAdresse, motDePasseOublie);

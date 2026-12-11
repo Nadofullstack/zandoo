@@ -58,7 +58,7 @@ export default function DispositionVendeur({ children }: Props) {
           <div className="hidden lg:flex sticky top-0 z-20 justify-end items-center gap-2 px-6 py-2 bg-white/80 backdrop-blur border-b border-gray-100">
             <ClocheNotifications theme="clair" />
           </div>
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 lg:py-8">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 xl:px-8 py-6 lg:py-8">
             {children}
           </div>
         </main>

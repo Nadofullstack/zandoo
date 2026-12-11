@@ -149,10 +149,10 @@ export default function DetailCommandeAdmin() {
       {erreur       && <div className="mb-4"><Alert variant="error">{erreur}</Alert></div>}
       {messageSucces && <div className="mb-4"><Alert variant="success">{messageSucces}</Alert></div>}
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
 
         {/* Colonne principale */}
-        <div className="lg:col-span-2 space-y-6">
+        <div className="xl:col-span-2 space-y-6 min-w-0">
 
           {/* Lignes de commande */}
           <section className="bg-surface border border-gray-200 rounded-2xl shadow-sm p-5">
@@ -263,8 +263,8 @@ export default function DetailCommandeAdmin() {
           )}
         </div>
 
-        {/* Colonne latérale */}
-        <div className="space-y-6">
+        {/* Colonne latérale — 2 colonnes sur tablette, empilée à côté du contenu sur grand écran */}
+        <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-1 content-start">
 
           {/* Acheteur */}
           <section className="bg-surface border border-gray-200 rounded-2xl shadow-sm p-5">

@@ -8,7 +8,7 @@ const QUANTITE_MAX = 99;
 
 /** Champs produit nécessaires à l'affichage ET au contrôle de disponibilité */
 const CHAMPS_PRODUIT_PANIER =
-  'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock statut moderation categorie vendeur combinaisons';
+  'nom slug photoCouverture prix prixPromotionnel quantiteDisponible enStock statut moderation masque categorie vendeur combinaisons';
 
 /** Entier strictement positif ≤ QUANTITE_MAX, sinon null (refuse 1.5, -1, "abc"…) */
 const lireQuantite = (valeur) => {
@@ -76,7 +76,7 @@ async function chargerPanierDetaille(filtre) {
 /** Produit + boutique + combinaisons, pour vérifier qu'il peut être ajouté / modifié */
 const chargerProduitAchetable = (produitId) =>
   Produit.findById(produitId)
-    .select('nom prix prixPromotionnel quantiteDisponible enStock statut moderation vendeur variantes combinaisons')
+    .select('nom prix prixPromotionnel quantiteDisponible enStock statut moderation masque vendeur variantes combinaisons')
     .populate('vendeur', 'statut')
     .lean();
 

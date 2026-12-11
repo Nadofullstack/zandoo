@@ -37,6 +37,22 @@ export interface FormulaireArticle {
   metaDescription: string;
 }
 
+/** Données envoyées à l'API pour créer / modifier un article */
+export interface DonneesArticle {
+  titre: string;
+  resume: string;
+  contenu: string;
+  /** Absent = inchangé ; null = retirer la couverture */
+  imageCouverture?: string | null;
+  categorieEditoriale: CategorieEditoriale;
+  tags: string[];
+  statut: StatutArticle;
+  /** Date AAAA-MM-JJ, ou null */
+  publieAt: string | null;
+  metaTitre: string;
+  metaDescription: string;
+}
+
 export interface StatistiquesArticles {
   brouillons: number;
   publies: number;

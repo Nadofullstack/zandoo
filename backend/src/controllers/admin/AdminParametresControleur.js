@@ -4,8 +4,12 @@ import Commande from '../../models/Commande.js';
 import { DEVISES, PAYS, TAUX_COMMISSION_MAX } from '../../config/referentiel.js';
 import env from '../../config/env.js';
 import { fedapayConfigure } from '../../services/fedapayService.js';
+import PaiementAbonnement from '../../models/PaiementAbonnement.js';
+import { DUREES_ABONNEMENT, FORMULES_DEFAUT, QUOTA_HORS_LIGNE_DEFAUT, QUOTA_HORS_LIGNE_MAX } from '../../models/ParametresPlateforme.js';
+import { attribuerAbonnement, estErreurAbonnement } from '../../services/abonnementVendeurService.js';
 import {
   ErreurParametres,
+  getConfigHorsLigne,
   getParametres,
   getParametresPublics,
   modifierParametres,
@@ -16,7 +20,9 @@ import {
  *   GET   /api/admin/parametres               — paramètres + référentiel + statistiques
  *   PUT   /api/admin/parametres               — modification partielle
  *   PATCH /api/admin/vendeurs/:id/commission  — taux propre à une boutique (null = défaut)
+ *   PUT   /api/admin/vendeurs/:id/abonnement  — attribuer une formule d'abonnement
  *   GET   /api/parametres                     — vue publique (devise, pays actifs)
+ *   GET   /api/parametres/hors-ligne          — quota hors ligne + date du jour serveur (PWA)
  */
 
 const erreurServeur = (res, contexte, erreur) => {
@@ -36,6 +42,14 @@ const versVueAdmin = async (p) => {
     paysActifs:       p.paysActifs,
     modules:          p.modules,
     commission:       p.commission,
+    abonnement: {
+      formules:        p.abonnement?.formules?.length ? p.abonnement.formules : FORMULES_DEFAUT,
+      delaiGraceJours: p.abonnement?.delaiGraceJours ?? 3,
+    },
+    horsLigne: {
+      quotaMinutesParJour: p.horsLigne?.quotaMinutesParJour ?? QUOTA_HORS_LIGNE_DEFAUT,
+      quotaMax:            QUOTA_HORS_LIGNE_MAX,
+    },
     historique:       [...(p.historique ?? [])].reverse().slice(0, 15).map((h) => ({
       resume: h.resume, modifieAt: h.modifieAt, auteur: noms.get(String(h.modifiePar)) ?? 'Administrateur',
     })),
@@ -46,7 +60,8 @@ const versVueAdmin = async (p) => {
 export const getParametresAdmin = async (_req, res) => {
   try {
     const p = await getParametres();
-    const [boutiquesParPays, [commissions]] = await Promise.all([
+    const maintenant = new Date();
+    const [boutiquesParPays, [commissions], abonnesParFormule, [revenusAbonnements]] = await Promise.all([
       Vendeur.aggregate([
         { $match: { statut: 'approuve' } },
         { $group: { _id: { $ifNull: ['$adresse.codePays', 'BJ'] }, nombre: { $sum: 1 } } },
@@ -55,6 +70,15 @@ export const getParametresAdmin = async (_req, res) => {
       Commande.aggregate([
         { $match: { 'commission.active': true, statut: { $nin: ['annulee', 'remboursee'] } } },
         { $group: { _id: null, total: { $sum: '$commission.montant' }, commandes: { $sum: 1 } } },
+      ]),
+      /* Boutiques approuvées par formule en cours (échéance non dépassée) */
+      Vendeur.aggregate([
+        { $match: { statut: 'approuve', 'abonnement.formule': { $nin: [null, 'gratuit'] }, 'abonnement.expireAt': { $gt: maintenant } } },
+        { $group: { _id: '$abonnement.formule', nombre: { $sum: 1 } } },
+      ]),
+      PaiementAbonnement.aggregate([
+        { $match: { traite: true } },
+        { $group: { _id: null, total: { $sum: '$montant' }, paiements: { $sum: 1 } } },
       ]),
     ]);
 
@@ -66,6 +90,7 @@ export const getParametresAdmin = async (_req, res) => {
           devises: Object.values(DEVISES),
           pays: Object.values(PAYS),
           tauxCommissionMax: TAUX_COMMISSION_MAX,
+          dureesAbonnement: DUREES_ABONNEMENT,
         },
         /* État de la passerelle (jamais la clé elle-même) */
         passerelles: {
@@ -74,6 +99,11 @@ export const getParametresAdmin = async (_req, res) => {
         statistiques: {
           boutiquesParPays: Object.fromEntries(boutiquesParPays.map((b) => [b._id, b.nombre])),
           commissions: { total: commissions?.total ?? 0, commandes: commissions?.commandes ?? 0 },
+          abonnements: {
+            parFormule: Object.fromEntries(abonnesParFormule.map((a) => [a._id, a.nombre])),
+            revenus: revenusAbonnements?.total ?? 0,
+            paiements: revenusAbonnements?.paiements ?? 0,
+          },
         },
       },
     });
@@ -84,8 +114,8 @@ export const getParametresAdmin = async (_req, res) => {
 
 export const modifierParametresAdmin = async (req, res) => {
   try {
-    const { paysActifs, devisePrincipale, modules, commission } = req.body ?? {};
-    const p = await modifierParametres({ paysActifs, devisePrincipale, modules, commission }, req.user._id);
+    const { paysActifs, devisePrincipale, modules, commission, abonnement } = req.body ?? {};
+    const p = await modifierParametres({ paysActifs, devisePrincipale, modules, commission, abonnement }, req.user._id);
     return res.status(200).json({ success: true, message: 'Paramètres enregistrés.', data: { parametres: await versVueAdmin(p) } });
   } catch (erreur) {
     if (erreur instanceof ErreurParametres) return res.status(422).json({ success: false, message: erreur.message });
@@ -125,6 +155,36 @@ export const modifierCommissionVendeur = async (req, res) => {
     });
   } catch (erreur) {
     return erreurServeur(res, 'modifierCommissionVendeur', erreur);
+  }
+};
+
+export const attribuerAbonnementVendeur = async (req, res) => {
+  try {
+    if (!mongoose.isObjectIdOrHexString(req.params.id)) {
+      return res.status(404).json({ success: false, message: 'Vendeur introuvable.' });
+    }
+    const { formule, mois, montant } = req.body ?? {};
+    const resultat = await attribuerAbonnement({
+      vendeurId: req.params.id, code: formule, mois, montant, adminId: req.user._id,
+    });
+    return res.status(200).json({
+      success: true,
+      message: resultat.expireAt ? 'Formule attribuée.' : 'Boutique repassée à la formule gratuite.',
+      data: { abonnement: resultat },
+    });
+  } catch (erreur) {
+    if (estErreurAbonnement(erreur)) return res.status(erreur.statusCode ?? 422).json({ success: false, message: erreur.message });
+    return erreurServeur(res, 'attribuerAbonnementVendeur', erreur);
+  }
+};
+
+/** Jamais mis en cache : la date renvoyée sert à recharger le quota quotidien */
+export const getConfigHorsLigneControleur = async (_req, res) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return res.status(200).json({ success: true, data: await getConfigHorsLigne() });
+  } catch (erreur) {
+    return erreurServeur(res, 'getConfigHorsLigne', erreur);
   }
 };
 

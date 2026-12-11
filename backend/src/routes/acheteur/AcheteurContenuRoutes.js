@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { getPagesPubliees, getPagePubliee } from '../../controllers/acheteur/PageControleur.js';
 import { contacter } from '../../controllers/acheteur/ContactControleur.js';
+import { getArticlesPublies, getArticlePublie } from '../../controllers/acheteur/BlogControleur.js';
 import { limiteurDebit } from '../../middlewares/limiteurDebit.js';
 
 const routeur = Router();
@@ -15,6 +16,8 @@ const limiteContact = limiteurDebit({
 /* /api/acheteur — contenus publics (aucune authentification) */
 routeur.get('/pages',        getPagesPubliees);
 routeur.get('/pages/:slug',  getPagePubliee);
+routeur.get('/articles',       getArticlesPublies);
+routeur.get('/articles/:slug', getArticlePublie);
 routeur.post('/contact',     limiteContact, contacter);
 
 export default routeur;

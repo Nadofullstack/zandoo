@@ -2,7 +2,7 @@ import Favori from '../models/Favori.js';
 import Abonnement from '../models/Abonnement.js';
 import Vendeur from '../models/Vendeur.js';
 import Commande from '../models/Commande.js';
-import Produit, { prixPaye, estSuspendu } from '../models/Produit.js';
+import Produit, { prixPaye, estRetireDuPublic } from '../models/Produit.js';
 import {
   notifierBaissePrix,
   notifierRetourStock,
@@ -35,7 +35,7 @@ export const prixPlancher = (produit) => {
 
 /** Le produit peut-il être acheté (hors statut de la boutique) ? */
 const estAchetable = (produit) =>
-  !estSuspendu(produit) && produit.statut !== 'en_rupture' && Number(produit.quantiteDisponible) > 0;
+  !estRetireDuPublic(produit) && produit.statut !== 'en_rupture' && Number(produit.quantiteDisponible) > 0;
 
 /** État du produit avant modification, à comparer après l'enregistrement */
 export const instantaneAlerte = (produit) => ({

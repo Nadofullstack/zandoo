@@ -5,6 +5,8 @@ import User from '../../models/User.js';
 import env from '../../config/env.js';
 import { poserSession, effacerSession } from '../../services/jetonService.js';
 import { envoyerLienVerification } from './CompteControleur.js';
+import { deconnecterSocketsUtilisateur } from '../../realtime/socket.js';
+import { trouverUtilisateurParEmail, emailDejaUtilise } from '../../utils/email.js';
 
 /* Client Google pour vérifier les tokens envoyés depuis le frontend */
 const googleClient = new OAuth2Client(env.google.clientId);
@@ -19,6 +21,17 @@ const EMPREINTE_FACTICE = bcrypt.hashSync(crypto.randomBytes(16).toString('hex')
 const motDePasseAleatoire = () => crypto.randomBytes(32).toString('hex');
 
 const ECHEC_CONNEXION = { success: false, message: 'Identifiants incorrects.' };
+
+/**
+ * Compte livreur pas encore activé : le mot de passe temporaire reçu par e-mail
+ * ne doit jamais ouvrir de session. Il sert uniquement, avec le lien d'activation,
+ * à choisir un mot de passe définitif.
+ */
+const ACTIVATION_REQUISE = {
+  success: false,
+  code:    'ACTIVATION_REQUISE',
+  message: "Votre compte n'est pas encore activé. Utilisez le lien d'activation reçu par e-mail pour choisir votre mot de passe, ou demandez une nouvelle invitation.",
+};
 
 /** Construit l'objet user à retourner dans les réponses auth */
 const buildUserPayload = (user) => ({
@@ -59,7 +72,8 @@ export const googleLogin = async (req, res) => {
       return res.status(401).json({ success: false, message: 'Votre adresse Google doit être vérifiée.' });
     }
 
-    let user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+    /* Retrouve aussi les anciens comptes Gmail enregistrés sans points (pas de doublon) */
+    let user = await trouverUtilisateurParEmail(email, { select: '+password +mustChangePassword' });
 
     if (!user) {
       user = await User.create({
@@ -75,16 +89,40 @@ export const googleLogin = async (req, res) => {
       if (!user.isActive) {
         return res.status(403).json({ success: false, message: 'Compte suspendu. Contactez le support.' });
       }
+      /* Livreur non activé : Google ne remplace pas l'étape d'activation */
+      if (user.mustChangePassword) {
+        return res.status(403).json(ACTIVATION_REQUISE);
+      }
+      let modifie = false;
+      let sessionsRevoquees = false;
+
       /* Assainissement des comptes créés autrefois avec l'identifiant Google comme mot de passe */
       if (user.googleId && await user.comparePassword(user.googleId)) {
         user.password = motDePasseAleatoire();
-        await user.save();
+        modifie = true;
       }
+
+      /* Prise de contrôle préalable (« pre-account takeover ») : un compte dont l'adresse
+         n'a jamais été confirmée a pu être créé par un tiers avec l'e-mail de la victime.
+         Google prouve que c'est la victime qui arrive : on retire au créateur inconnu
+         son mot de passe et ses sessions avant de rattacher le compte. */
+      if (!user.isVerified) {
+        user.password = motDePasseAleatoire();
+        user.versionSession = (user.versionSession ?? 0) + 1;
+        user.reinitialisationHash = undefined;
+        user.reinitialisationExp  = undefined;
+        sessionsRevoquees = true;
+        modifie = true;
+      }
+
       if (!user.googleId || !user.isVerified) {
         user.googleId = user.googleId || googleId;
         user.isVerified = true; // Google garantit la propriété de l'adresse
-        await user.save();
+        modifie = true;
       }
+
+      if (modifie) await user.save();
+      if (sessionsRevoquees) deconnecterSocketsUtilisateur(user._id);
     }
 
     poserSession(res, user);
@@ -105,17 +143,17 @@ export const googleLogin = async (req, res) => {
 
 /**
  * POST /api/auth/login
- * Authentifie un utilisateur existant avec son e-mail ou son téléphone et son mot de passe.
+ * Authentifie un utilisateur existant avec son e-mail et son mot de passe.
  */
 export const login = async (req, res) => {
   try {
     const { identifier, password } = req.body;
 
-    const query = identifier.includes('@')
-      ? { email: identifier.toLowerCase() }
-      : { phone: identifier };
-
-    const user = await User.findOne(query).select('+password');
+    /* Connexion par e-mail uniquement : l'e-mail est l'identifiant unique d'un compte.
+       Le téléphone, partageable entre comptes, ne permet plus de se connecter.
+       (identifier est validé comme chaîne e-mail par loginValidators.)
+       Les anciens comptes Gmail enregistrés sans points restent accessibles. */
+    const user = await trouverUtilisateurParEmail(identifier, { select: '+password +mustChangePassword' });
 
     /* Même réponse et même coût de calcul que le compte existe ou non */
     if (!user) {
@@ -133,6 +171,11 @@ export const login = async (req, res) => {
     /* Le statut n'est révélé qu'au titulaire du compte (mot de passe correct) */
     if (!user.isActive) {
       return res.status(403).json({ success: false, message: 'Compte suspendu. Contactez le support.' });
+    }
+
+    /* Mot de passe temporaire (livreur invité) : il n'ouvre jamais de session */
+    if (user.mustChangePassword) {
+      return res.status(403).json(ACTIVATION_REQUISE);
     }
 
     poserSession(res, user);
@@ -168,8 +211,8 @@ export const register = async (req, res) => {
   try {
     const { fullName, email, phone, password } = req.body;
 
-    const existingUser = await User.findOne({ email: email.toLowerCase() });
-    if (existingUser) {
+    /* Refuse aussi jean.dupont@gmail.com si un ancien compte jeandupont@gmail.com existe */
+    if (await emailDejaUtilise(email)) {
       return res.status(409).json({
         success: false,
         message: 'Un compte avec cette adresse e-mail existe déjà.',
@@ -223,19 +266,12 @@ export const getMe = async (req, res) => {
  */
 export const updateMe = async (req, res) => {
   try {
+    /* fullName et phone sont validés (type, longueur, format) par updateMeValidators */
     const { fullName, phone } = req.body;
-
-    if (!fullName || fullName.trim().length < 2) {
-      return res.status(400).json({
-        success: false,
-        message: 'Le nom complet doit contenir au moins 2 caractères.',
-        errors: [{ field: 'fullName', message: 'Nom trop court.' }],
-      });
-    }
 
     const user = await User.findByIdAndUpdate(
       req.user._id,
-      { fullName: fullName.trim(), phone: phone?.trim() ?? '' },
+      { fullName, phone: typeof phone === 'string' ? phone : '' },
       { returnDocument: 'after', runValidators: true }
     );
 

@@ -2,10 +2,34 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import * as service from '../../services/messagerieService';
 import { useTempsReel } from '../../context/TempsReelContext';
 import { lireSession } from '../../services/auth/authService';
-import type { Conversation, Message } from '../../types/messagerie';
+import type { Conversation, Message, PieceLocale, ProduitMessage } from '../../types/messagerie';
+import { libererApercus } from '../../components/messagerie/piecesJointes';
 
 const DUREE_INDICATEUR_SAISIE_MS = 4000;
 const INTERVALLE_SIGNAL_SAISIE_MS = 2500;
+
+export interface NouveauMessage {
+  texte?: string;
+  produit?: ProduitMessage | null;
+  sticker?: string | null;
+  pieces?: PieceLocale[];
+}
+
+/**
+ * Ajoute un message reçu du serveur (réponse HTTP ou temps réel) sans doublon :
+ * remplace l'aperçu optimiste correspondant (même idClient), ou l'ignore s'il est
+ * déjà présent. Les deux sources pouvant arriver dans n'importe quel ordre, la
+ * fonction doit donner le même résultat dans les deux cas.
+ */
+function integrerMessageServeur(liste: Message[], message: Message): Message[] {
+  const { idClient, ...propre } = message;
+  const dejaLa = liste.some((m) => m._id === propre._id);
+  const iBrouillon = idClient ? liste.findIndex((m) => m._id === idClient) : -1;
+
+  if (dejaLa) return iBrouillon === -1 ? liste : liste.filter((_, i) => i !== iBrouillon);
+  if (iBrouillon !== -1) return liste.map((m, i) => (i === iBrouillon ? propre : m));
+  return [...liste, propre];
+}
 
 /**
  * Fil d'une conversation :
@@ -65,15 +89,7 @@ export function useFilConversation(conversationId: string | undefined) {
     const surMessage = ({ message, conversation: conv }: { message: Message; conversation: Conversation }) => {
       if (message.conversation !== conversationId) return;
       setConversation(conv);
-      setMessages((liste) => {
-        if (liste.some((m) => m._id === message._id)) return liste;
-        /* Mon propre message (autre onglet ou écho) : remplace l'éventuel brouillon optimiste */
-        if (message.auteur === monId) {
-          const i = liste.findIndex((m) => m.enAttente && m.texte === message.texte && (m.produit?._id ?? null) === (message.produit?._id ?? null));
-          if (i !== -1) return liste.map((m, j) => (j === i ? message : m));
-        }
-        return [...liste, message];
-      });
+      setMessages((liste) => integrerMessageServeur(liste, message));
       if (message.auteur !== monId) {
         setInterlocuteurEcrit(false);
         marquerLue();
@@ -121,35 +137,58 @@ export function useFilConversation(conversationId: string | undefined) {
     }
   }, [conversationId, aPlus, chargementHistorique, messages]);
 
-  /** Envoi optimiste : affichage immédiat, puis remplacement par la version serveur. */
-  const envoyer = useCallback(async (texte: string, produit?: Message['produit']) => {
-    if (!conversationId || !monId || (!texte.trim() && !produit)) return;
-    const idTemporaire = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  /* Aperçus locaux (URL blob:) encore en mémoire : libérés en quittant la conversation */
+  const messagesCourants = useRef<Message[]>([]);
+  useEffect(() => { messagesCourants.current = messages; }, [messages]);
+  useEffect(() => () => messagesCourants.current.forEach((m) => libererApercus(m.piecesLocales)), [conversationId]);
+
+  /**
+   * Envoi optimiste : affichage immédiat (avec aperçu des photos et progression),
+   * puis remplacement par la version serveur.
+   */
+  const envoyer = useCallback(async ({ texte = '', produit = null, sticker = null, pieces = [] }: NouveauMessage) => {
+    if (!conversationId || !monId || (!texte.trim() && !produit && !sticker && pieces.length === 0)) return;
+    const idTemporaire = `tmp-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
     const brouillon: Message = {
       _id: idTemporaire, conversation: conversationId, auteur: monId, roleAuteur: conversation?.monRole ?? 'acheteur',
-      texte: texte.trim(), produit: produit ?? null, luAt: null, createdAt: new Date().toISOString(), enAttente: true,
+      texte: texte.trim(), produit, pieces: [], sticker, luAt: null, createdAt: new Date().toISOString(),
+      enAttente: true, piecesLocales: pieces, progression: pieces.length ? 0 : undefined,
     };
     setMessages((liste) => [...liste, brouillon]);
     socket.emit('conversation:ecrit', { conversationId, ecrit: false });
 
     try {
-      const { message, conversation: conv } = await service.envoyerMessage(conversationId, { texte: texte.trim(), produitId: produit?._id });
+      const { message, conversation: conv } = await service.envoyerMessage(
+        conversationId,
+        {
+          texte: texte.trim() || undefined,
+          produitId: produit?._id,
+          sticker: sticker ?? undefined,
+          fichiers: pieces.map((p) => p.fichier),
+          idClient: idTemporaire,
+        },
+        (fraction) => setMessages((liste) => liste.map((m) => (m._id === idTemporaire ? { ...m, progression: fraction } : m))),
+      );
       setConversation(conv);
-      setMessages((liste) => {
-        /* L'écho temps réel a pu arriver avant la réponse HTTP */
-        const sansDoublon = liste.filter((m) => m._id !== message._id);
-        return sansDoublon.map((m) => (m._id === idTemporaire ? message : m));
-      });
+      setMessages((liste) => integrerMessageServeur(liste, { ...message, idClient: idTemporaire }));
+      /* Laisse aux vraies photos le temps de s'afficher avant de libérer les aperçus */
+      setTimeout(() => libererApercus(pieces), 15000);
     } catch (e) {
-      setMessages((liste) => liste.map((m) => (m._id === idTemporaire ? { ...m, enAttente: false, echec: true } : m)));
+      /* Les fichiers sont conservés : « renvoyer » les réutilise tels quels */
+      setMessages((liste) => liste.map((m) => (m._id === idTemporaire ? { ...m, enAttente: false, echec: true, progression: undefined } : m)));
       throw e;
     }
   }, [conversationId, monId, conversation?.monRole, socket]);
 
-  /** Renvoie un message en échec. */
+  /** Renvoie un message en échec (texte, produit, sticker et fichiers d'origine). */
   const renvoyer = useCallback((message: Message) => {
     setMessages((liste) => liste.filter((m) => m._id !== message._id));
-    return envoyer(message.texte, message.produit);
+    return envoyer({
+      texte: message.texte,
+      produit: message.produit,
+      sticker: message.sticker,
+      pieces: message.piecesLocales ?? [],
+    }).catch(() => { /* l'échec est affiché sur le message lui-même */ });
   }, [envoyer]);
 
   /** Signale la saisie à l'interlocuteur (au plus toutes les 2,5 s). */

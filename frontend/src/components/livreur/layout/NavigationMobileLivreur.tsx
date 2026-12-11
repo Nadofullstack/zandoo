@@ -3,6 +3,7 @@ import { LogOut } from 'lucide-react';
 import { logoutUser, supprimerSession } from '../../../services/auth/authService';
 import logo from '../../../assets/logo.jpg';
 import { LIENS_LIVREUR } from './liensLivreur';
+import BoutonInstallerApp from '../../pwa/BoutonInstallerApp';
 
 /**
  * Navigation de l'espace livreur sur mobile et tablette (< lg) :
@@ -28,13 +29,16 @@ export default function NavigationMobileLivreur() {
             <p className="text-accent/80 text-xs font-medium">Livreur</p>
           </div>
         </div>
-        <button
-          onClick={seDeconnecter}
-          className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-red-300 hover:bg-white/10"
-          aria-label="Se déconnecter"
-        >
-          <LogOut size={17} /> <span className="hidden sm:inline">Déconnexion</span>
-        </button>
+        <div className="flex items-center gap-1">
+          <BoutonInstallerApp variante="icone" />
+          <button
+            onClick={seDeconnecter}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-red-300 hover:bg-white/10"
+            aria-label="Se déconnecter"
+          >
+            <LogOut size={17} /> <span className="hidden sm:inline">Déconnexion</span>
+          </button>
+        </div>
       </header>
 
       <nav

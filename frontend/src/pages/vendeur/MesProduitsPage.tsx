@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Package, PackageX, PackageCheck, AlertTriangle, Plus, Search, Pencil, Trash2, ChevronDown, Loader2, ShieldAlert } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Package, PackageX, PackageCheck, AlertTriangle, Plus, Search, Pencil, Trash2, ChevronDown, Loader2, ShieldAlert, Eye, EyeOff } from 'lucide-react';
 import DispositionVendeur from '../../components/vendeur/layout/DispositionVendeur';
 import Alert from '../../components/ui/Alert';
 import ModalCreationProduit from '../../components/vendeur/produits/ModalCreationProduit';
@@ -9,6 +10,7 @@ import { creerProduitVendeur, modifierProduitVendeur, getProduitVendeurParId } f
 import { uploadPhotos as vendeurUploadPhotos, uploadVideo as vendeurUploadVideo } from '../../services/vendeur/vendeurUploadService';
 import type { ProduitVendeur } from '../../types/vendeur';
 import { formatMontant } from '../../utils/montants';
+import { modifierVisibiliteProduit } from '../../services/vendeur/vendeurAbonnementService';
 import { getCategoriesPlates as getCategoriesVendeur, creerCategorie as creerCategorieVendeur } from '../../services/vendeur/vendeurCategorieService';
 
 /* Badge statut stock */
@@ -41,6 +43,19 @@ export default function MesProduitsPage() {
   const [produitId, setProduitId] = useState<string | null>(null);
   const [confirmerSuppId, setConfirmerSuppId] = useState<string | null>(null);
   const [rechercheInput, setRechercheInput] = useState('');
+  const [messageVisibilite, setMessageVisibilite] = useState<{ type: 'success' | 'error'; texte: string } | null>(null);
+
+  /* Mise en ligne / hors ligne (limite de la formule d'abonnement vérifiée par le serveur) */
+  const changerVisibilite = async (id: string, visible: boolean) => {
+    setMessageVisibilite(null);
+    try {
+      const { message } = await modifierVisibiliteProduit(id, visible);
+      setMessageVisibilite({ type: 'success', texte: message });
+      rafraichir();
+    } catch (e) {
+      setMessageVisibilite({ type: 'error', texte: e instanceof Error ? e.message : 'Action impossible.' });
+    }
+  };
 
   const handleRechercheSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,6 +152,18 @@ export default function MesProduitsPage() {
             </div>
           ) : (
             <>
+            {messageVisibilite && (
+              <div className="mb-4"><Alert variant={messageVisibilite.type}>{messageVisibilite.texte}</Alert></div>
+            )}
+            {produits.some((p) => p.masque && p.masqueRaison === 'abonnement') && (
+              <div className="mb-4 flex items-start gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900" role="status">
+                <EyeOff size={18} className="shrink-0 mt-0.5" />
+                <p>
+                  Certains produits sont <strong>hors ligne</strong> car ils dépassent la limite de votre formule. Ils ne sont pas supprimés.{' '}
+                  <Link to="/vendeur/abonnement" className="font-semibold underline">Changez de formule</Link> ou mettez d'autres produits hors ligne pour libérer de la place.
+                </p>
+              </div>
+            )}
             {produits.some((p) => p.moderation?.statut === 'suspendu') && (
               <div className="mb-4 flex items-start gap-3 p-4 rounded-xl bg-red-50 border border-red-200 text-sm text-red-800" role="status">
                 <ShieldAlert size={18} className="shrink-0 mt-0.5" />
@@ -157,6 +184,7 @@ export default function MesProduitsPage() {
                   onSupprimer={() => setConfirmerSuppId(p._id)}
                   onMajStock={mettreAJourStockProduit}
                   onChangerStatut={changerStatutProduit}
+                  onChangerVisibilite={changerVisibilite}
                 />
               ))}
             </ul>
@@ -181,6 +209,7 @@ export default function MesProduitsPage() {
                       onSupprimer={() => setConfirmerSuppId(p._id)}
                       onMajStock={mettreAJourStockProduit}
                       onChangerStatut={changerStatutProduit}
+                  onChangerVisibilite={changerVisibilite}
                     />
                   ))}
                 </tbody>
@@ -271,11 +300,12 @@ interface LigneProduitProps {
   onSupprimer: () => void;
   onMajStock: (id: string, qte: number) => Promise<void>;
   onChangerStatut: (id: string, statut: 'en_stock' | 'faible' | 'en_rupture') => Promise<void>;
+  onChangerVisibilite: (id: string, visible: boolean) => Promise<void>;
   /** true : rendu en carte (mobile / tablette), sinon ligne de tableau */
   carte?: boolean;
 }
 
-function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerStatut, carte = false }: LigneProduitProps) {
+function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerStatut, onChangerVisibilite, carte = false }: LigneProduitProps) {
   const [editStock, setEditStock] = useState(false);
   const [stockVal, setStockVal] = useState(String(produit.quantiteDisponible));
   const [saving, setSaving] = useState(false);
@@ -296,6 +326,13 @@ function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerS
   };
 
   const suspendu = produit.moderation?.statut === 'suspendu';
+  const horsLigne = produit.masque === true;
+
+  const handleVisibilite = async () => {
+    setChangingStatut(true);
+    await onChangerVisibilite(produit._id, horsLigne);
+    setChangingStatut(false);
+  };
 
   const vignette = (
     <div className="w-10 h-10 rounded-lg bg-gray-100 overflow-hidden flex-shrink-0 flex items-center justify-center">
@@ -306,11 +343,20 @@ function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerS
     </div>
   );
 
-  const infoModeration = suspendu && (
-    <p className="text-xs text-red-700 mt-0.5 sm:max-w-[260px]" title={produit.moderation?.motif}>
-      <span className="font-semibold">Suspendu par ZANDOO</span>
-      {produit.moderation?.motif && <span className="block truncate">Motif : {produit.moderation.motif}</span>}
-    </p>
+  const infoModeration = (
+    <>
+      {suspendu && (
+        <p className="text-xs text-red-700 mt-0.5 sm:max-w-[260px]" title={produit.moderation?.motif}>
+          <span className="font-semibold">Suspendu par ZANDOO</span>
+          {produit.moderation?.motif && <span className="block truncate">Motif : {produit.moderation.motif}</span>}
+        </p>
+      )}
+      {horsLigne && (
+        <p className="text-xs text-amber-700 mt-0.5 font-semibold">
+          Hors ligne{produit.masqueRaison === 'abonnement' ? ' · limite de la formule' : ''}
+        </p>
+      )}
+    </>
   );
 
   const prix = (
@@ -399,6 +445,15 @@ function LigneProduit({ produit, onModifier, onSupprimer, onMajStock, onChangerS
           <PackageX size={taille} />
         </button>
       )}
+      {/* Mettre en ligne / hors ligne */}
+      <button
+        onClick={handleVisibilite}
+        title={horsLigne ? 'Remettre en ligne' : 'Mettre hors ligne'}
+        aria-label={horsLigne ? `Remettre ${produit.nom} en ligne` : `Mettre ${produit.nom} hors ligne`}
+        className={`${btn} rounded-lg ${horsLigne ? 'text-emerald-600 hover:bg-emerald-50' : 'text-[#74777d] hover:bg-gray-100'} transition-colors`}
+      >
+        {horsLigne ? <Eye size={taille} /> : <EyeOff size={taille} />}
+      </button>
       {/* Modifier */}
       <button
         onClick={onModifier}

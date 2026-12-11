@@ -11,10 +11,12 @@ import {
   MessagesSquare,
   LogOut,
   ShoppingCart,
+  Crown,
 } from 'lucide-react';
 import { logoutUser, lireSession, supprimerSession } from '../../../services/auth/authService';
 import { useTempsReel } from '../../../context/TempsReelContext';
 import logo from '../../../assets/logo.jpg';
+import BoutonInstallerApp from '../../pwa/BoutonInstallerApp';
 
 interface LienNav {
   vers: string;
@@ -38,6 +40,7 @@ const LIENS: LienNav[] = [
   { vers: '/vendeur/livraison',       libelle: 'Livraison',        icone: PackageCheck                },
   { vers: '/vendeur/avis',            libelle: 'Avis clients',     icone: Star                        },
   { vers: '/vendeur/livreurs',        libelle: 'Mes livreurs',     icone: Truck                       },
+  { vers: '/vendeur/abonnement',      libelle: 'Abonnement',       icone: Crown                       },
 ];
 
 /**
@@ -148,6 +151,8 @@ export default function SidebarVendeur({ ouvert = false, fermer }: SidebarVendeu
               Espace acheteur
             </button>
           )}
+
+          <BoutonInstallerApp />
 
           <button
             onClick={seDeconnecter}

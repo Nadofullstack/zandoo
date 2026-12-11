@@ -24,8 +24,10 @@ import routesAdminUpload      from './src/routes/admin/AdminCloudinaryRoutes.js'
 import routesAdminDashboard   from './src/routes/admin/AdminDashboardRoutes.js';
 import routesAdminAvis       from './src/routes/admin/AdminAvisRoutes.js';
 import routesAdminParametres from './src/routes/admin/AdminParametresRoutes.js';
-import { getParametresPublicsControleur } from './src/controllers/admin/AdminParametresControleur.js';
+import { getConfigHorsLigneControleur, getParametresPublicsControleur } from './src/controllers/admin/AdminParametresControleur.js';
 import { webhookFedapay } from './src/controllers/acheteur/CheckoutControleur.js';
+import { verifierSignatureFedapay } from './src/middlewares/signatureFedapay.js';
+import { limiteurDebit } from './src/middlewares/limiteurDebit.js';
 import routesVendeur          from './src/routes/vendeur/VendeurRoutes.js';
 import routesVendeurLivreur   from './src/routes/vendeur/VendeurLivreurRoutes.js';
 import routesLivreur          from './src/routes/LivreurRoutes.js';
@@ -39,6 +41,8 @@ import routesAcheteurAvis     from './src/routes/acheteur/AcheteurAvisRoutes.js'
 import routesAcheteurPublicite from './src/routes/acheteur/AcheteurPubliciteRoutes.js';
 import routesAcheteurBoutique  from './src/routes/acheteur/AcheteurBoutiqueRoutes.js';
 import routesAcheteurContenu   from './src/routes/acheteur/AcheteurContenuRoutes.js';
+import { demarrerTacheAbonnements } from './src/services/abonnementVendeurService.js';
+import { demarrerTacheExpirationCommandes } from './src/services/expirationCommandesService.js';
 
 dotenv.config();
 
@@ -65,8 +69,14 @@ app.use(
 /* Fiches produit (description jusqu'à 10 000 caractères + combinaisons) : limite
    plus large, réservée aux routes produits authentifiées. Doit précéder le parseur global. */
 app.use(['/api/vendeur/produits', '/api/admin/produits'], express.json({ limit: '200kb' }));
-/* Événements FedaPay : contiennent l'objet transaction complet */
-app.use('/api/paiements/fedapay/webhook', express.json({ limit: '100kb' }));
+/* Articles du blog et pages statiques (CGU, FAQ…) : textes longs, routes réservées à l'admin */
+app.use(['/api/admin/articles', '/api/admin/pages-statiques'], express.json({ limit: '300kb' }));
+/* Événements FedaPay : contiennent l'objet transaction complet. Le corps brut est
+   conservé pour vérifier la signature (calculée sur les octets exacts reçus). */
+app.use('/api/paiements/fedapay/webhook', express.json({
+  limit: '100kb',
+  verify: (req, _res, tampon) => { req.corpsBrut = tampon; },
+}));
 app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
@@ -90,7 +100,11 @@ app.use('/api/admin/dashboard',      routesAdminDashboard);
 app.use('/api/admin/avis',           routesAdminAvis);
 app.use('/api/admin/parametres',     routesAdminParametres);
 app.get('/api/parametres',           getParametresPublicsControleur); // public : devise, pays actifs
-app.post('/api/paiements/fedapay/webhook', webhookFedapay);          // public : appelé par FedaPay
+app.get('/api/parametres/hors-ligne', getConfigHorsLigneControleur);  // public : quota hors ligne de l'application (PWA)
+app.post('/api/paiements/fedapay/webhook',                           // public : appelé par FedaPay
+  limiteurDebit({ max: 120, fenetreMs: 60 * 1000 }),
+  verifierSignatureFedapay,
+  webhookFedapay);
 app.use('/api/vendeur',              routesVendeur);
 app.use('/api/vendeur/livreurs',     routesVendeurLivreur);
 app.use('/api/livreur',              routesLivreur);
@@ -116,9 +130,26 @@ app.use((_req, res) => {
 });
 
 // Global error handler
-app.use((err, _req, res, _next) => {
-  console.error('Erreur non gérée:', err);
-  res.status(500).json({ success: false, message: 'Erreur serveur interne' });
+/* Erreurs provoquées par la requête elle-même (corps trop gros, JSON mal formé…) :
+   réponse 4xx avec un message utile, pas une fausse « erreur serveur ». */
+const MESSAGES_ERREURS_REQUETE = {
+  'entity.too.large':       { statut: 413, message: 'Contenu trop volumineux. Réduisez la taille du texte ou du nombre d\'éléments envoyés.' },
+  'entity.parse.failed':    { statut: 400, message: 'Données envoyées illisibles (format JSON invalide).' },
+  'encoding.unsupported':   { statut: 415, message: 'Encodage des données non pris en charge.' },
+  'request.aborted':        { statut: 400, message: 'Requête interrompue.' },
+};
+
+app.use((err, req, res, _next) => {
+  const connue = MESSAGES_ERREURS_REQUETE[err?.type];
+  if (connue) {
+    return res.status(connue.statut).json({ success: false, message: connue.message });
+  }
+  const statut = Number(err?.status ?? err?.statusCode);
+  if (statut >= 400 && statut < 500) {
+    return res.status(statut).json({ success: false, message: 'Requête invalide.' });
+  }
+  console.error(`Erreur non gérée [${req.method} ${req.originalUrl}]:`, err);
+  return res.status(500).json({ success: false, message: 'Erreur serveur interne' });
 });
 
 /* Serveur HTTP partagé entre l'API Express et le temps réel (Socket.IO) */
@@ -128,3 +159,9 @@ initialiserTempsReel(serveur);
 serveur.listen(PORT, () => {
   console.log(`🚀 Serveur démarré sur le port ${PORT} (API + temps réel)`);
 });
+
+/* Abonnements vendeurs : rappels d'échéance et retour à la formule gratuite (toutes les heures) */
+demarrerTacheAbonnements();
+
+/* Commandes payables en ligne impayées après 24 h : annulées, stock libéré (toutes les 15 min) */
+demarrerTacheExpirationCommandes();

@@ -26,7 +26,7 @@ export default function ListeReclamationsAdmin() {
       </header>
 
       {/* Statistiques */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <CarteStatistique titre="Total"       valeur={statistiques?.total    ?? 0} icone={MessageSquare} couleur="primary" />
         <CarteStatistique titre="Ouverts"     valeur={statistiques?.ouverts  ?? 0} icone={Inbox}         couleur="accent"  />
         <CarteStatistique titre="En cours"    valeur={statistiques?.enCours  ?? 0} icone={Clock}         couleur="warning" />

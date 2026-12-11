@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import type {
   Article, StatistiquesArticles, StatutArticle,
-  CategorieEditoriale, Pagination, FormulaireArticle,
+  CategorieEditoriale, Pagination, DonneesArticle,
 } from '../../types/admin';
 import {
   getArticles, getStatistiquesArticles,
@@ -24,8 +24,8 @@ interface EtatHook {
   erreur: string | null;
   filtre: EtatFiltre;
   setFiltre: (f: Partial<EtatFiltre>) => void;
-  creer: (d: Partial<FormulaireArticle>) => Promise<Article | null>;
-  modifier: (id: string, d: Partial<FormulaireArticle>) => Promise<void>;
+  creer: (d: DonneesArticle) => Promise<Article | null>;
+  modifier: (id: string, d: Partial<DonneesArticle>) => Promise<void>;
   supprimer: (id: string) => Promise<void>;
   recharger: () => void;
 }
@@ -69,7 +69,7 @@ export function useGestionArticles(): EtatHook {
     return () => { annule = true; };
   }, [filtre.statut, filtre.categorieEditoriale, filtre.recherche, filtre.page, compteur]);
 
-  const creer = useCallback(async (d: Partial<FormulaireArticle>) => {
+  const creer = useCallback(async (d: DonneesArticle) => {
     setChargementAction(true);
     try {
       const rep = await creerArticle(d);
@@ -80,7 +80,7 @@ export function useGestionArticles(): EtatHook {
     } finally { setChargementAction(false); }
   }, [recharger]);
 
-  const modifier = useCallback(async (id: string, d: Partial<FormulaireArticle>) => {
+  const modifier = useCallback(async (id: string, d: Partial<DonneesArticle>) => {
     setChargementAction(true);
     try {
       const rep = await modifierArticle(id, d);

@@ -1,6 +1,8 @@
 import Commande from '../../models/Commande.js';
 import { notifierStatutCommande } from '../../services/notificationService.js';
 import Vendeur from '../../models/Vendeur.js';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
 import { envoyerChangementStatutAcheteur } from '../../services/emailService.js';
 import { annulerCommande as annulerCommandeService, ErreurCommande, STATUTS_ANNULABLES_VENDEUR } from '../../services/commandeService.js';
 
@@ -34,18 +36,13 @@ export const getMesCommandes = async (req, res) => {
 
     const {
       statut,
-      recherche = '',
-      page   = 1,
-      limite = 20,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 20 });
 
     const filtre = { vendeur: vendeurId, ...VISIBLE_PAR_VENDEUR };
     if (statut) filtre.statut = statut;
-    if (recherche.trim()) {
-      filtre.numero = new RegExp(recherche.trim(), 'i');
-    }
-
-    const saut = (Number(page) - 1) * Number(limite);
+    const motif = motifRecherche(req.query.recherche);
+    if (motif) filtre.numero = motif;
 
     const [commandes, total] = await Promise.all([
       Commande.find(filtre, { notesAdmin: 0, adresseFacturation: 0, historiqueStatut: 0 })

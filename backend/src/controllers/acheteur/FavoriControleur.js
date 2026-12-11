@@ -7,7 +7,7 @@ import { idsVendeursApprouves } from '../../services/vendeursActifsService.js';
 const MAX_FAVORIS = 500;
 
 /** Champs produit affichés dans la liste des favoris (mêmes que les cartes catalogue) */
-const CHAMPS_PRODUIT = 'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut moderation.statut noteMoyenne nombreAvis aCombinaisons';
+const CHAMPS_PRODUIT = 'nom slug photoCouverture variantesPhotos prix prixPromotionnel categorie vendeur enStock statut moderation.statut masque noteMoyenne nombreAvis aCombinaisons';
 
 const erreurServeur = (res, contexte, erreur) => {
   console.error(`Erreur ${contexte}:`, erreur);
@@ -53,8 +53,8 @@ export const getMesFavoris = async (req, res) => {
         /* Un favori dont le produit ou la boutique est suspendu reste listé (il
            peut redevenir disponible) mais est signalé comme indisponible */
         produits: favoris.filter((f) => f.produit).map((f) => {
-          const { moderation, vendeur, ...produit } = f.produit;
-          const disponible = moderation?.statut !== 'suspendu' && vendeur?.statut === 'approuve';
+          const { moderation, masque, vendeur, ...produit } = f.produit;
+          const disponible = moderation?.statut !== 'suspendu' && masque !== true && vendeur?.statut === 'approuve';
           return {
             ...produit,
             vendeur: vendeur ? { _id: vendeur._id, nomEntreprise: vendeur.nomEntreprise } : null,
@@ -99,6 +99,7 @@ export const ajouterFavori = async (req, res) => {
       Produit.exists({
         _id: produitId,
         'moderation.statut': { $ne: 'suspendu' },
+        masque: { $ne: true },
         vendeur: { $in: await idsVendeursApprouves() },
       }),
       Favori.countDocuments({ utilisateur: req.user._id }),

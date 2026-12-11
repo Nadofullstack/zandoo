@@ -8,8 +8,8 @@ export const TYPES_CAMPAGNE: { valeur: TypePublicite; libelle: string; descripti
 ];
 
 export const EMPLACEMENTS_CAMPAGNE: { valeur: EmplacementDiffuse; libelle: string; description: string; dimensions: string }[] = [
-  { valeur: 'accueil_haut',   libelle: 'Carrousel principal', description: "Bandeau défilant en haut de l'accueil (6 max.)", dimensions: '1800 × 600 px' },
-  { valeur: 'accueil_milieu', libelle: 'Bannières partenaires', description: "Bloc au milieu de l'accueil (3 max.)",        dimensions: '1200 × 500 px' },
+  { valeur: 'accueil_haut',   libelle: 'Carrousel (grand visuel)', description: "Grand visuel défilant en haut de l'accueil, à gauche (8 max.)", dimensions: '1600 × 640 px' },
+  { valeur: 'accueil_milieu', libelle: 'Encart à droite',          description: "Petits visuels à droite du carrousel, 2 affichés à la fois (4 max., ils alternent)", dimensions: '800 × 500 px' },
 ];
 
 export const STATUTS_SAISIS: { valeur: Exclude<StatutPublicite, 'expiree'>; libelle: string }[] = [
@@ -23,8 +23,8 @@ export const LIBELLE_TYPE: Record<TypePublicite, string> = {
 };
 
 export const LIBELLE_EMPLACEMENT: Record<string, string> = {
-  accueil_haut: 'Carrousel principal',
-  accueil_milieu: 'Bannières partenaires',
+  accueil_haut: 'Carrousel (grand visuel)',
+  accueil_milieu: 'Encart à droite',
   sidebar: 'Non diffusé (ancien)',
   page_categorie: 'Non diffusé (ancien)',
   page_produit: 'Non diffusé (ancien)',

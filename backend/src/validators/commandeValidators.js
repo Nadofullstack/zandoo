@@ -59,6 +59,9 @@ export const validerAssignationLivreur = [
     .withMessage("L'identifiant de la commande est invalide."),
   body('livreurId')
     .optional({ nullable: true })
+    .isString()
+    .withMessage("L'identifiant du livreur est invalide.")
+    .bail()
     .isMongoId()
     .withMessage("L'identifiant du livreur est invalide."),
 ];

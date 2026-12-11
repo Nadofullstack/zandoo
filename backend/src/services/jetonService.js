@@ -20,9 +20,18 @@ const optionsCookie = () => ({
 export const genererJetonSession = (user) =>
   jwt.sign({ id: user._id, v: user.versionSession ?? 0 }, env.jwt.secret, { expiresIn: env.jwt.expiresIn });
 
-/** Ouvre une session : pose le cookie httpOnly (le jeton n'est jamais renvoyé dans le corps). */
-export const poserSession = (res, user) =>
-  res.cookie(NOM_COOKIE, genererJetonSession(user), { ...optionsCookie(), maxAge: DUREE_COOKIE_MS });
+/**
+ * Ouvre une session : pose le cookie httpOnly (le jeton n'est jamais renvoyé dans le corps).
+ * La durée du cookie suit l'expiration réelle du JWT (JWT_EXPIRES_IN) : avant, le cookie
+ * vivait 7 jours même quand le jeton expirait au bout de 24 h, d'où des sessions
+ * « fantômes » côté navigateur. Plafonnée à 7 jours.
+ */
+export const poserSession = (res, user) => {
+  const jeton = genererJetonSession(user);
+  const exp = jwt.decode(jeton)?.exp;
+  const maxAge = exp ? Math.min(DUREE_COOKIE_MS, exp * 1000 - Date.now()) : DUREE_COOKIE_MS;
+  return res.cookie(NOM_COOKIE, jeton, { ...optionsCookie(), maxAge });
+};
 
 export const effacerSession = (res) => res.clearCookie(NOM_COOKIE, optionsCookie());
 

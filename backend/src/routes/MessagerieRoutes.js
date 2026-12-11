@@ -9,7 +9,9 @@ import {
   posterMessage,
   marquerLue,
   getNonLus,
+  exigerParticipant,
 } from '../controllers/MessagerieControleur.js';
+import { recevoirPiecesMessage } from '../middlewares/uploadMessagerie.js';
 
 const routeur = Router();
 
@@ -24,6 +26,12 @@ const limiteConversations = limiteurDebit({
   max: 20, fenetreMs: 60 * 60 * 1000, cle: (req) => `conv:${req.user._id}`,
   message: 'Trop de nouvelles conversations. Réessayez plus tard.',
 });
+/* Pièces jointes : 15 envois avec fichiers par quart d'heure (stockage et mémoire bornés) */
+const limitePieces = limiteurDebit({
+  max: 15, fenetreMs: 15 * 60 * 1000,
+  cle: (req) => (req.is('multipart/form-data') ? `pj:${req.user._id}` : null),
+  message: 'Vous avez envoyé beaucoup de fichiers. Réessayez dans quelques minutes.',
+});
 
 /* /api/messagerie */
 routeur.get('/non-lus',                      getNonLus);
@@ -31,7 +39,8 @@ routeur.get('/conversations',                getConversations);
 routeur.post('/conversations',               limiteConversations, demarrerConversation);
 routeur.get('/conversations/:id',            getConversation);
 routeur.get('/conversations/:id/messages',   getMessages);
-routeur.post('/conversations/:id/messages',  limiteMessages, posterMessage);
+/* Ordre important : limites → participant vérifié → lecture des fichiers → envoi */
+routeur.post('/conversations/:id/messages',  limiteMessages, limitePieces, exigerParticipant, recevoirPiecesMessage, posterMessage);
 routeur.patch('/conversations/:id/lue',      marquerLue);
 
 export default routeur;

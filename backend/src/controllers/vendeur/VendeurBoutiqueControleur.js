@@ -38,11 +38,12 @@ export const mettreAJourBoutique = async (req, res) => {
 
     const miseAJour = {};
     for (const champ of champs) {
-      if (corps[champ] !== undefined) {
-        miseAJour[champ] = typeof corps[champ] === 'string'
-          ? corps[champ].trim()
-          : corps[champ];
+      if (corps[champ] === undefined) continue;
+      /* Texte uniquement : un objet ou un tableau n'a rien à faire dans ces champs */
+      if (corps[champ] !== null && typeof corps[champ] !== 'string') {
+        return res.status(422).json({ success: false, message: `Champ « ${champ} » invalide.` });
       }
+      miseAJour[champ] = corps[champ] === null ? null : corps[champ].trim();
     }
 
     /* Adresse : champs connus uniquement, pays parmi les pays ouverts, code ISO recalculé
@@ -94,6 +95,11 @@ export const mettreAJourBoutique = async (req, res) => {
       data: { vendeur },
     });
   } catch (erreur) {
+    /* Ex. logo/bannière hors de notre Cloudinary, e-mail invalide : 422 lisible, pas 500 */
+    if (erreur?.name === 'ValidationError') {
+      const message = Object.values(erreur.errors ?? {})[0]?.message ?? 'Données invalides.';
+      return res.status(422).json({ success: false, message });
+    }
     console.error('Erreur mettreAJourBoutique:', erreur);
     return res.status(500).json({ success: false, message: 'Erreur serveur.' });
   }

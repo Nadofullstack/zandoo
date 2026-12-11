@@ -125,19 +125,20 @@ export default function LoginForm() {
       {/* Formulaire de connexion classique */}
       <form onSubmit={handleSubmit} noValidate className="space-y-3">
 
-        {/* Champ identifiant (e-mail ou téléphone) */}
+        {/* Champ identifiant : e-mail uniquement (seul identifiant unique d'un compte) */}
         <div className="flex flex-col gap-1.5">
           <label
             htmlFor="identifier"
             className="flex items-center gap-1.5 text-xs font-semibold text-primary uppercase tracking-wider"
           >
             <Mail size={13} aria-hidden="true" />
-            E-mail ou Téléphone
+            E-mail
           </label>
           <input
             id="identifier"
             name="identifier"
-            type="text"
+            type="email"
+            inputMode="email"
             autoComplete="username"
             placeholder="exemple@email.com"
             value={form.identifier}

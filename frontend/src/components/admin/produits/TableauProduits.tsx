@@ -88,7 +88,7 @@ export default function TableauProduits({ produits, chargementAction, onSupprime
   return (
     <>
       {/* ── Mobile et tablette (< lg) : cartes ─────────────────────────────── */}
-      <ul className="lg:hidden space-y-3" aria-label="Liste des produits">
+      <ul className="lg:hidden grid gap-3 md:grid-cols-2" aria-label="Liste des produits">
         {produits.map((p) => (
           <li key={p._id} className={`rounded-xl border p-3 ${estSuspendu(p) ? 'border-red-200 bg-red-50/30' : 'border-gray-200 bg-white'}`}>
             <div className="flex gap-3">

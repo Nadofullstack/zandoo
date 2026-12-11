@@ -1,7 +1,7 @@
 import api from '../api';
 import type {
   ReponseListeArticles, ReponseArticle, ReponseStatistiquesArticles,
-  StatutArticle, CategorieEditoriale, FormulaireArticle,
+  StatutArticle, CategorieEditoriale, DonneesArticle,
 } from '../../types/admin';
 
 export async function getStatistiquesArticles(): Promise<ReponseStatistiquesArticles> {
@@ -25,14 +25,14 @@ export async function getArticleParId(id: string): Promise<ReponseArticle> {
   return data;
 }
 
-export async function creerArticle(donnees: Partial<FormulaireArticle>): Promise<ReponseArticle> {
+export async function creerArticle(donnees: DonneesArticle): Promise<ReponseArticle> {
   const { data } = await api.post('/admin/articles', donnees);
   return data;
 }
 
 export async function modifierArticle(
   id: string,
-  donnees: Partial<FormulaireArticle>
+  donnees: Partial<DonneesArticle>
 ): Promise<ReponseArticle> {
   const { data } = await api.put(`/admin/articles/${id}`, donnees);
   return data;

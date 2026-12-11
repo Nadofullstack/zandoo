@@ -27,7 +27,7 @@ export default function ListeUtilisateursAdmin() {
       </header>
 
       {/* Statistiques — sans la carte Total */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <CarteStatistique titre="Actifs"    valeur={statistiques?.actifs    ?? 0} icone={UserCheck}  couleur="success" />
         <CarteStatistique titre="Suspendus" valeur={statistiques?.suspendus ?? 0} icone={UserX}      couleur="danger"  />
         <CarteStatistique titre="Acheteurs" valeur={statistiques?.acheteurs ?? 0} icone={ShoppingBag} couleur="primary" />

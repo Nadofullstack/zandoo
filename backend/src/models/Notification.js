@@ -16,6 +16,7 @@ export const TYPES_NOTIFICATION = [
   'retour_stock',        // acheteur : un produit en favori est de nouveau disponible
   'nouveaute_boutique',  // acheteur : nouveau produit dans une boutique dont il a des favoris
   'boutique_statut',     // vendeur : boutique approuvée, suspendue ou remise en attente
+  'abonnement',          // vendeur : paiement confirmé, échéance proche, retour à la formule gratuite
   'systeme',             // annonces de la plateforme
 ];
 

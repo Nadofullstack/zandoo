@@ -1,6 +1,9 @@
 import Commande from '../../models/Commande.js';
+import Livreur from '../../models/Livreur.js';
 import { notifierStatutCommande } from '../../services/notificationService.js';
 import { validationResult } from 'express-validator';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
 import { envoyerChangementStatutAcheteur } from '../../services/emailService.js';
 import {
   ErreurCommande,
@@ -73,28 +76,23 @@ export const getCommandes = async (req, res) => {
     const {
       statut,
       vendeur,
-      recherche = '',
       dateDebut,
       dateFin,
-      page   = 1,
-      limite = 15,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
 
     const filtre = {};
     if (statut)  filtre.statut  = statut;
     if (vendeur) filtre.vendeur = vendeur;
 
-    if (recherche.trim()) {
-      filtre.numero = new RegExp(recherche.trim(), 'i');
-    }
+    const motif = motifRecherche(req.query.recherche);
+    if (motif) filtre.numero = motif;
 
     if (dateDebut || dateFin) {
       filtre.createdAt = {};
       if (dateDebut) filtre.createdAt.$gte = new Date(dateDebut);
       if (dateFin)   filtre.createdAt.$lte = new Date(dateFin);
     }
-
-    const saut = (Number(page) - 1) * Number(limite);
 
     const [commandes, total] = await Promise.all([
       Commande.find(filtre, PROJECTION_LISTE)
@@ -288,20 +286,64 @@ export const assignerLivreur = async (req, res) => {
   if (errs) return res.status(422).json({ success: false, errors: errs });
 
   try {
-    const { livreurId } = req.body;
+    const livreurId = req.body?.livreurId ?? null;
 
-    const commande = await Commande.findByIdAndUpdate(
-      req.params.id,
-      { livreur: livreurId ?? null },
+    const existante = await Commande.findById(req.params.id).select('statut vendeur').lean();
+    if (!existante) {
+      return res.status(404).json({ success: false, message: 'Commande introuvable.' });
+    }
+
+    /* Une commande terminée (livrée, annulée, remboursée) ne change plus de livreur */
+    if (existante.statut === 'livree' || STATUTS_TERMINAUX.includes(existante.statut)) {
+      return res.status(409).json({
+        success: false,
+        message: 'Impossible de modifier le livreur d\'une commande terminée.',
+      });
+    }
+
+    if (livreurId) {
+      /* Le livreur reçoit l'adresse et le téléphone de l'acheteur : il doit exister,
+         être actif, avoir activé son compte et dépendre de la boutique concernée
+         (ou de la plateforme). */
+      const livreur = await Livreur.findById(livreurId)
+        .select('statut creerPar utilisateur')
+        .populate({ path: 'utilisateur', select: 'isActive +mustChangePassword' })
+        .lean();
+
+      const invalide =
+        !livreur
+        || livreur.statut !== 'actif'
+        || !livreur.utilisateur?.isActive
+        || livreur.utilisateur?.mustChangePassword
+        || (livreur.creerPar && String(livreur.creerPar) !== String(existante.vendeur));
+
+      if (invalide) {
+        return res.status(422).json({
+          success: false,
+          message: 'Ce livreur ne peut pas être assigné : il doit être actif, avoir activé son compte et appartenir à la boutique de la commande.',
+          errors: [{ field: 'livreurId', message: 'Livreur non assignable.' }],
+        });
+      }
+    }
+
+    /* Filtre sur le statut lu : pas d'assignation si la commande vient de se terminer */
+    const commande = await Commande.findOneAndUpdate(
+      { _id: existante._id, statut: existante.statut },
+      { livreur: livreurId },
       { returnDocument: 'after', runValidators: true }
     )
       .populate('acheteur', 'fullName email')
       .populate('vendeur',  'nomEntreprise')
-      .populate('livreur',  'fullName email phone')
+      /* commande.livreur référence un profil Livreur (pas un User) */
+      .populate({
+        path:     'livreur',
+        select:   'telephone statut utilisateur',
+        populate: { path: 'utilisateur', select: 'fullName email phone' },
+      })
       .lean();
 
     if (!commande) {
-      return res.status(404).json({ success: false, message: 'Commande introuvable.' });
+      return res.status(409).json({ success: false, message: 'La commande a changé entre-temps. Réessayez.' });
     }
 
     return res.status(200).json({ success: true, message: 'Livreur assigné.', data: { commande } });

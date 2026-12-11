@@ -14,6 +14,11 @@ import {
   synchroniserTransaction,
   estErreurPaiement,
 } from '../../services/paiementService.js';
+import { synchroniserPaiementAbonnement } from '../../services/abonnementVendeurService.js';
+import { compterGroupesImpayes } from '../../services/expirationCommandesService.js';
+
+/** Paniers payables en ligne qu'un acheteur peut laisser impayés en même temps */
+const MAX_GROUPES_IMPAYES = 3;
 
 /** Champs d'adresse recopiés dans la commande (snapshot) */
 const CHAMPS_ADRESSE = ['nomComplet', 'telephone', 'quartier', 'rue', 'ville', 'pays', 'instructions'];
@@ -79,6 +84,15 @@ export const checkout = async (req, res) => {
       const { modules } = await getParametres();
       if (!modules?.paiementEnLigne || !fedapayConfigure()) {
         return res.status(422).json({ success: false, message: "Le paiement en ligne n'est pas disponible pour le moment. Choisissez le paiement à la livraison." });
+      }
+
+      /* Chaque commande en attente de paiement réserve du stock : nombre plafonné par acheteur */
+      if (await compterGroupesImpayes(req.user._id) >= MAX_GROUPES_IMPAYES) {
+        return res.status(409).json({
+          success: false,
+          code: 'TROP_DE_COMMANDES_IMPAYEES',
+          message: `Vous avez déjà ${MAX_GROUPES_IMPAYES} commandes en attente de paiement. Payez-les ou annulez-les depuis « Mes commandes » avant d'en passer une nouvelle.`,
+        });
       }
     }
 
@@ -203,7 +217,13 @@ export const webhookFedapay = async (req, res) => {
   }
 
   try {
-    await synchroniserTransaction(id);
+    try {
+      await synchroniserTransaction(id);
+    } catch (erreur) {
+      /* Pas un paiement de commande : peut-être un abonnement vendeur */
+      if (erreur?.statusCode !== 404) throw erreur;
+      await synchroniserPaiementAbonnement(id);
+    }
   } catch (erreur) {
     /* Transaction inconnue chez nous (autre site sur le même compte) : rien à faire */
     if (erreur?.statusCode === 404) return res.status(200).json({ success: true, ignore: true });

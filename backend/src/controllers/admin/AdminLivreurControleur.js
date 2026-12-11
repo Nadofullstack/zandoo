@@ -7,8 +7,8 @@ import Commande from '../../models/Commande.js';
 /** Statuts de commande pour lesquels une livraison est encore en cours */
 const STATUTS_COMMANDE_EN_COURS = ['payee', 'en_preparation', 'expediee'];
 
-/** Échappe les caractères spéciaux pour construire une RegExp à partir d'une saisie utilisateur */
-const echapperRegex = (texte) => texte.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    GET /api/admin/livreurs/statistiques
@@ -46,10 +46,8 @@ export const getLivreurs = async (req, res) => {
     const {
       statut,
       vendeurId,
-      recherche = '',
-      page  = 1,
-      limite = 15,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
 
     /* Restreindre aux livreurs créés par des vendeurs */
     const filtre = { creerPar: { $ne: null } };
@@ -68,8 +66,8 @@ export const getLivreurs = async (req, res) => {
 
     /* Recherche textuelle — appliquée dans la requête (avant pagination)
        pour couvrir tous les livreurs et garder un total exact. */
-    if (recherche.trim()) {
-      const regex = new RegExp(echapperRegex(recherche.trim()), 'i');
+    const regex = motifRecherche(req.query.recherche);
+    if (regex) {
 
       const [utilisateurs, vendeurs] = await Promise.all([
         User.find({ role: 'livreur', $or: [{ fullName: regex }, { email: regex }] }).select('_id').lean(),
@@ -83,8 +81,6 @@ export const getLivreurs = async (req, res) => {
         { villeService: regex },
       ];
     }
-
-    const saut = (Number(page) - 1) * Number(limite);
 
     const [livreurs, total] = await Promise.all([
       Livreur.find(filtre)

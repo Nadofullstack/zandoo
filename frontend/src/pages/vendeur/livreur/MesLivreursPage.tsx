@@ -54,7 +54,7 @@ export default function MesLivreursPage() {
       </header>
 
       {/* Statistiques */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-4 mb-6">
         <CarteStatistique titre="Total"            valeur={statistiques?.total           ?? 0} icone={Truck}        couleur="primary" />
         <CarteStatistique titre="En attente"       valeur={statistiques?.enAttente       ?? 0} icone={Clock}        couleur="warning" />
         <CarteStatistique titre="Actifs"           valeur={statistiques?.actifs          ?? 0} icone={CheckCircle2} couleur="success" />

@@ -11,6 +11,10 @@ const required = [
   "SMTP_PORT",
   "SMTP_USER",
   "SMTP_PASS",
+  /* Sans Cloudinary, tous les envois de photos échoueraient après le démarrage */
+  "CLOUDINARY_CLOUD_NAME",
+  "CLOUDINARY_API_KEY",
+  "CLOUDINARY_API_SECRET",
 ];
 
 const missing = required.filter((key) => !process.env[key]);
@@ -32,6 +36,12 @@ if (process.env.JWT_SECRET.length < 32 || SECRETS_EXEMPLE.includes(process.env.J
     "(ex. : node -e \"console.log(require('crypto').randomBytes(48).toString('hex'))\").";
   if (enProduction) throw new Error(message);
   console.warn(`⚠️  ${message}`);
+}
+
+/* Les liens envoyés par e-mail (activation, réinitialisation) pointent vers CLIENT_URL :
+   absente en production, ils pointeraient vers localhost. */
+if (enProduction && !/^https:\/\//.test(process.env.CLIENT_URL ?? "")) {
+  throw new Error("CLIENT_URL doit être définie en production et commencer par https://");
 }
 
 /**
@@ -80,8 +90,16 @@ const env = Object.freeze({
   fedapay: {
     secretKey: process.env.FEDAPAY_SECRET_KEY || "",
     environnement: process.env.FEDAPAY_ENV === "live" ? "live" : "sandbox",
+    /* Clé secrète du webhook (tableau de bord FedaPay → Webhooks) : vérifie que
+       les notifications viennent bien de FedaPay */
+    secretWebhook: process.env.FEDAPAY_WEBHOOK_SECRET || "",
   },
 });
+
+if (enProduction && env.fedapay.secretKey && !env.fedapay.secretWebhook) {
+  console.warn("⚠️  FEDAPAY_WEBHOOK_SECRET absente : les notifications FedaPay ne sont pas authentifiées " +
+    "(chaque paiement reste revérifié auprès de FedaPay, mais le webhook peut être sollicité par n'importe qui).");
+}
 
 if (env.fedapay.secretKey) {
   const cleLive = env.fedapay.secretKey.startsWith("sk_live");

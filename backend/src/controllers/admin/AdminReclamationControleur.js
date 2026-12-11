@@ -1,5 +1,7 @@
 import Reclamation from '../../models/Reclamation.js';
 import { validationResult } from 'express-validator';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helpers
@@ -63,11 +65,9 @@ export const getReclamations = async (req, res) => {
       statut,
       priorite,
       categorie,
-      recherche = '',
       assigneA,
-      page   = 1,
-      limite = 15,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 15 });
 
     const filtre = {};
 
@@ -76,12 +76,8 @@ export const getReclamations = async (req, res) => {
     if (categorie) filtre.categorie = categorie;
     if (assigneA)  filtre.assigneA = assigneA === 'non_assigne' ? null : assigneA;
 
-    if (recherche.trim()) {
-      const regex = new RegExp(recherche.trim(), 'i');
-      filtre.$or = [{ numero: regex }, { sujet: regex }];
-    }
-
-    const saut = (Number(page) - 1) * Number(limite);
+    const regex = motifRecherche(req.query.recherche);
+    if (regex) filtre.$or = [{ numero: regex }, { sujet: regex }];
 
     const [reclamations, total] = await Promise.all([
       Reclamation.find(filtre, PROJECTION_LISTE)

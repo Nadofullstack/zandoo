@@ -107,6 +107,9 @@ export interface ProduitVendeur {
   statut: StatutProduit;
   /** Suspension éventuelle par l'administration (le produit n'est alors plus visible) */
   moderation?: { statut: 'actif' | 'suspendu'; motif?: string; modifieAt?: string | null };
+  /** Hors ligne : au-delà de la limite de la formule d'abonnement, ou retiré par la boutique */
+  masque?: boolean;
+  masqueRaison?: 'abonnement' | 'vendeur' | null;
   createdAt: string;
 }
 

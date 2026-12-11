@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, MessagesSquare, Store } from 'lucide-react';
 import { useConversations } from '../../hooks/messagerie/useConversations';
-import { useFilConversation } from '../../hooks/messagerie/useFilConversation';
+import { useFilConversation, type NouveauMessage } from '../../hooks/messagerie/useFilConversation';
 import { useTempsReel } from '../../context/TempsReelContext';
 import type { ProduitMessage, RoleConversation } from '../../types/messagerie';
 import ListeConversations from './ListeConversations';
@@ -43,9 +43,12 @@ export default function VueMessagerie({ role, basePath, conversationId, hauteur 
     idProduitJoint && fil.conversation?.produit?._id === idProduitJoint ? fil.conversation.produit : null;
   const retirerProduit = () => setParams((p) => { const s = new URLSearchParams(p); s.delete('produit'); return s; }, { replace: true });
 
-  const envoyer = async (texte: string, produit?: ProduitMessage) => {
-    await fil.envoyer(texte, produit);
-    if (produit) retirerProduit();
+  const envoyer = async (contenu: NouveauMessage) => {
+    const envoi = fil.envoyer(contenu);
+    /* Le produit part avec ce message (et le suivra en cas de « renvoyer ») : on le retire
+       tout de suite pour qu'un second envoi ne le joigne pas une deuxième fois */
+    if (contenu.produit) retirerProduit();
+    await envoi;
   };
 
   const interlocuteur = fil.conversation?.interlocuteur;
@@ -54,7 +57,7 @@ export default function VueMessagerie({ role, basePath, conversationId, hauteur 
   return (
     <div className={`${hauteur} min-h-[480px] bg-white rounded-2xl border border-gray-100 overflow-hidden flex`}>
       {/* ── Liste ────────────────────────────────────────────────────────── */}
-      <aside className={`${conversationId ? 'hidden md:flex' : 'flex'} w-full md:w-80 lg:w-96 shrink-0 flex-col border-r border-gray-100`}>
+      <aside className={`${conversationId ? 'hidden md:flex' : 'flex'} w-full md:w-72 lg:w-80 2xl:w-96 shrink-0 flex-col border-r border-gray-100`}>
         <div className="px-4 py-3.5 border-b border-gray-100 flex items-center justify-between">
           <h2 className="text-base font-black text-[#011023]">Messages</h2>
           <span className={`flex items-center gap-1.5 text-[11px] ${connecte ? 'text-emerald-600' : 'text-gray-400'}`} title={connecte ? 'Temps réel actif' : 'Reconnexion…'}>

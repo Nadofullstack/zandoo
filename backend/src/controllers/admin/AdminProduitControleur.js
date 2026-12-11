@@ -1,5 +1,7 @@
 import Produit from '../../models/Produit.js';
 import { notifierModerationProduit } from '../../services/notificationService.js';
+import { motifRecherche } from '../../utils/recherche.js';
+import { lirePagination } from '../../utils/pagination.js';
 
 /* ─────────────────────────────────────────────────────────────────────────────
    Helpers
@@ -50,10 +52,8 @@ export const getProduits = async (req, res) => {
       statut,
       categorie,
       vendeur,
-      recherche = '',
-      page  = 1,
-      limite = 10,
     } = req.query;
+    const { page, limite, saut } = lirePagination(req.query, { defaut: 10 });
 
     const filtre = {};
 
@@ -63,13 +63,9 @@ export const getProduits = async (req, res) => {
     if (categorie)                                    filtre.categorie = categorie;
     if (vendeur)                                      filtre.vendeur   = vendeur;
 
-    if (recherche.trim()) {
-      /* Recherche partielle (« chaus » trouve « Chaussures ») ; texte échappé, longueur bornée */
-      const motif = new RegExp(recherche.trim().slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-      filtre.$or = [{ nom: motif }, { reference: motif }];
-    }
-
-    const saut = (Number(page) - 1) * Number(limite);
+    /* Recherche partielle (« chaus » trouve « Chaussures ») ; texte échappé, longueur bornée */
+    const motif = motifRecherche(req.query.recherche);
+    if (motif) filtre.$or = [{ nom: motif }, { reference: motif }];
 
     const [produits, total] = await Promise.all([
       Produit.find(filtre, PROJECTION_LISTE)
