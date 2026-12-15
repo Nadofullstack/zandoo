@@ -66,7 +66,7 @@ export default function GestionCategoriesAdmin() {
   /* ── Filtrage : une principale reste visible si l'une de ses sous-catégories correspond ── */
   const terme = sansAccents(recherche.trim());
   const filtrees = useMemo(() => categories
-    .map((c) => {
+    .map((c): Categorie | null => {
       const sous = (c.sousCategories ?? []).filter((s) => correspond(s, filtre, terme));
       const elle = correspond(c, filtre, terme);
       if (!elle && !sous.length) return null;
