@@ -52,12 +52,24 @@ if (enProduction && !/^https:\/\//.test(process.env.CLIENT_URL ?? "")) {
  */
 const trustProxy = Number.parseInt(process.env.TRUST_PROXY ?? "0", 10);
 
+/**
+ * Attribut SameSite du cookie de session.
+ *  - strict (défaut) : front et API sur le même site (zandoo.bj + api.zandoo.bj).
+ *  - none : front et API sur des sites différents (déploiement de test
+ *    xxx.vercel.app + xxx.onrender.com). Exige HTTPS ; l'origine des requêtes
+ *    d'écriture est alors contrôlée dans server.js (protection CSRF).
+ */
+const cookieSameSite = ["strict", "lax", "none"].includes(process.env.COOKIE_SAMESITE)
+  ? process.env.COOKIE_SAMESITE
+  : "strict";
+
 const env = Object.freeze({
   server: {
     port: Number(process.env.PORT) || 5000,
     nodeEnv: process.env.NODE_ENV || "development",
     clientUrl: process.env.CLIENT_URL,
     trustProxy: Number.isInteger(trustProxy) && trustProxy > 0 ? trustProxy : 0,
+    cookieSameSite,
   },
 
   database: {

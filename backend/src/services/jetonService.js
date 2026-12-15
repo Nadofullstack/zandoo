@@ -10,10 +10,11 @@ import env from '../config/env.js';
 const NOM_COOKIE = 'token';
 const DUREE_COOKIE_MS = 7 * 24 * 60 * 60 * 1000;
 
+/* SameSite=None n'est accepté par les navigateurs qu'avec Secure (HTTPS) */
 const optionsCookie = () => ({
   httpOnly: true,
-  secure:   env.server.nodeEnv === 'production',
-  sameSite: 'strict',
+  secure:   env.server.nodeEnv === 'production' || env.server.cookieSameSite === 'none',
+  sameSite: env.server.cookieSameSite,
 });
 
 /** JWT de session : identifiant + version de session (révocation globale possible). */

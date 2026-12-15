@@ -81,6 +81,20 @@ app.use(express.json({ limit: '10kb' }));
 app.use(express.urlencoded({ extended: true, limit: '10kb' }));
 app.use(cookieParser());
 
+/* ── Protection CSRF par contrôle d'origine ───────────────────────────────────
+   Indispensable quand le cookie de session est en SameSite=None (front et API sur
+   des domaines différents) : le navigateur l'enverrait sinon avec un formulaire
+   posté depuis n'importe quel site. Toute requête d'écriture portant un en-tête
+   Origin doit venir du front (CLIENT_URL). Sans Origin (FedaPay, outils serveur) :
+   pas de cookie de navigateur en jeu, la requête passe. */
+const ORIGINE_FRONT = (env.server.clientUrl || 'http://localhost:5173').replace(/\/$/, '');
+const METHODES_LECTURE = new Set(['GET', 'HEAD', 'OPTIONS']);
+app.use((req, res, next) => {
+  const origine = req.get('origin');
+  if (METHODES_LECTURE.has(req.method) || !origine || origine === ORIGINE_FRONT) return next();
+  return res.status(403).json({ success: false, message: 'Origine de la requête non autorisée.' });
+});
+
 // ── Routes ───────────────────────────────────────────────────────────────────
 app.use('/api/auth',                 routesAuth);
 app.use('/api/messagerie',           routesMessagerie);
