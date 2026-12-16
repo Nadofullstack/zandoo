@@ -43,6 +43,7 @@ import routesAcheteurBoutique  from './src/routes/acheteur/AcheteurBoutiqueRoute
 import routesAcheteurContenu   from './src/routes/acheteur/AcheteurContenuRoutes.js';
 import { demarrerTacheAbonnements } from './src/services/abonnementVendeurService.js';
 import { demarrerTacheExpirationCommandes } from './src/services/expirationCommandesService.js';
+import { demarrerMaintienEveil } from './src/services/maintienEveilService.js';
 
 dotenv.config();
 
@@ -179,3 +180,6 @@ demarrerTacheAbonnements();
 
 /* Commandes payables en ligne impayées après 24 h : annulées, stock libéré (toutes les 15 min) */
 demarrerTacheExpirationCommandes();
+
+/* Plan gratuit Render : empêche la mise en veille après 15 min d'inactivité */
+demarrerMaintienEveil();
